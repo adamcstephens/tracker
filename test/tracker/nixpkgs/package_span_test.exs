@@ -4,6 +4,15 @@ defmodule Tracker.Nixpkgs.PackageSpanTest do
   alias Tracker.Fixtures
   alias Tracker.Nixpkgs.PackageSpan
 
+  test "package spans are configured for more frequent automatic analysis" do
+    %{rows: [[options]]} =
+      Tracker.Repo.query!(
+        "SELECT reloptions FROM pg_class WHERE oid = 'public.package_spans'::regclass"
+      )
+
+    assert "autovacuum_analyze_scale_factor=0.01" in options
+  end
+
   test "problem structs round trip through persisted spans with exact text" do
     channel = Fixtures.channel!()
     revision = Fixtures.channel_revision!(channel)

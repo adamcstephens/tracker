@@ -44,6 +44,11 @@ defmodule Tracker.Nixpkgs.PackageSpan do
         up "CREATE INDEX package_spans_closed_at ON package_spans (channel_id, upper(valid))"
         down "DROP INDEX package_spans_closed_at"
       end
+
+      statement :package_spans_autoanalyze do
+        up "ALTER TABLE package_spans SET (autovacuum_analyze_scale_factor = 0.01)"
+        down "ALTER TABLE package_spans RESET (autovacuum_analyze_scale_factor)"
+      end
     end
   end
 
