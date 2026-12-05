@@ -130,7 +130,14 @@ defmodule TrackerWeb.Router do
 
     forward "/", AshAi.Mcp.Router,
       otp_app: :tracker,
-      tools: [:list_channel_heads, :list_channel_revisions, :list_ingestion_runs]
+      tools: [
+        :list_channel_heads,
+        :list_channel_revisions,
+        :list_ingestion_runs,
+        :get_package_history,
+        :list_package_changes,
+        :get_change_details
+      ]
   end
 
   scope "/api/json" do

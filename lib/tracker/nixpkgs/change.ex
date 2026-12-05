@@ -1,8 +1,15 @@
 defmodule Tracker.Nixpkgs.Change do
+  @moduledoc """
+  Recorded pull requests and their package, file, backport, and channel associations.
+
+  Inspection actions return stored channel data only, not Git revision differences.
+  Relationship counts describe stored associations, not artifact completeness.
+  """
   use Ash.Resource,
     otp_app: :tracker,
     domain: Tracker.Nixpkgs,
     data_layer: AshPostgres.DataLayer,
+    authorizers: [Ash.Policy.Authorizer],
     notifiers: [Ash.Notifier.PubSub]
 
   require Ash.Expr
@@ -26,6 +33,8 @@ defmodule Tracker.Nixpkgs.Change do
     define :get_by_number, action: :read, get_by: [:number]
     define :get_by_node_id, action: :read, get_by: [:node_id]
     define :by_package, args: [:package_id, {:optional, :channel_name}, {:optional, :at}]
+    define :list_package_changes, args: [:package, :channel]
+    define :get_change_details, args: [:number], not_found_error?: false
     define :by_files, args: [:file_ids, {:optional, :limit}]
     define :by_maintainer_github_id, args: [:github_id, {:optional, :channel_name}]
     define :update_package_count
@@ -59,6 +68,92 @@ defmodule Tracker.Nixpkgs.Change do
 
   actions do
     defaults [:read]
+
+    read :list_package_changes do
+      description "Recorded PRs affecting a package on a channel; not a Git revision diff."
+      argument :package, :string, allow_nil?: false
+      argument :channel, :string, allow_nil?: false
+
+      pagination do
+        offset? true
+        countable true
+        default_limit 20
+        max_page_size 100
+      end
+
+      filter expr(
+               exists(change_packages, package.attribute == ^arg(:package)) and
+                 exists(
+                   change_branches,
+                   branch_name == ^arg(:channel) and channel.name == ^arg(:channel)
+                 )
+             )
+
+      prepare build(sort: [number: :desc])
+
+      prepare fn query, _context ->
+        case Ash.Query.get_argument(query, :channel) do
+          nil ->
+            query
+
+          channel ->
+            branches =
+              Tracker.Nixpkgs.ChangeBranch
+              |> Ash.Query.filter(branch_name == ^channel)
+              |> Ash.Query.load(:channel_revision)
+
+            Ash.Query.load(query, change_branches: branches)
+        end
+      end
+    end
+
+    read :get_change_details do
+      description "Stored PR details with paged associations and full recorded association counts."
+      get? true
+      argument :number, :integer, allow_nil?: false
+
+      argument :association_limit, :integer,
+        allow_nil?: false,
+        default: 20,
+        constraints: [min: 1, max: 100]
+
+      argument :association_offset, :integer, allow_nil?: false, default: 0, constraints: [min: 0]
+      filter expr(number == ^arg(:number))
+
+      prepare fn query, _context ->
+        limit = Ash.Query.get_argument(query, :association_limit)
+        offset = Ash.Query.get_argument(query, :association_offset)
+
+        associations =
+          [
+            {:change_packages, Tracker.Nixpkgs.ChangePackage, :package},
+            {:change_files, Tracker.Nixpkgs.ChangeFile, :file},
+            {:change_branches, Tracker.Nixpkgs.ChangeBranch, :channel_revision},
+            {:source_backport_links, Tracker.Nixpkgs.BackportLink, :backport},
+            {:target_backport_links, Tracker.Nixpkgs.BackportLink, :original}
+          ]
+          |> Enum.map(fn {name, resource, load} ->
+            {name,
+             resource
+             |> Ash.Query.sort(id: :asc)
+             |> Ash.Query.limit(limit)
+             |> Ash.Query.offset(offset)
+             |> Ash.Query.load(load)}
+          end)
+
+        Ash.Query.load(
+          query,
+          associations ++
+            [
+              :recorded_package_count,
+              :recorded_file_count,
+              :recorded_branch_count,
+              :source_backport_count,
+              :target_backport_count
+            ]
+        )
+      end
+    end
 
     read :dashboard_recent do
       prepare build(sort: [gh_updated_at: :desc_nils_last, number: :desc], limit: 7)
@@ -429,6 +524,14 @@ defmodule Tracker.Nixpkgs.Change do
     end
   end
 
+  policies do
+    policy always() do
+      access_type :strict
+      authorize_unless action([:list_package_changes, :get_change_details])
+      authorize_if actor_present()
+    end
+  end
+
   pub_sub do
     module Phoenix.PubSub
     name Tracker.PubSub
@@ -518,6 +621,15 @@ defmodule Tracker.Nixpkgs.Change do
     has_many :change_files, Tracker.Nixpkgs.ChangeFile
     has_many :reconstruction_jobs, Tracker.Nixpkgs.ReconstructionJob
 
+    has_many :source_backport_links, Tracker.Nixpkgs.BackportLink do
+      source_attribute :number
+      destination_attribute :source_number
+    end
+
+    has_many :target_backport_links, Tracker.Nixpkgs.BackportLink do
+      destination_attribute :backport_id
+    end
+
     many_to_many :packages, Tracker.Nixpkgs.Package do
       through Tracker.Nixpkgs.ChangePackage
       source_attribute_on_join_resource :change_id
@@ -545,6 +657,14 @@ defmodule Tracker.Nixpkgs.Change do
               ) do
       argument :search, :ci_string, allow_nil?: false
     end
+  end
+
+  aggregates do
+    count :recorded_package_count, :change_packages, public?: true
+    count :recorded_file_count, :change_files, public?: true
+    count :recorded_branch_count, :change_branches, public?: true
+    count :source_backport_count, :source_backport_links, public?: true
+    count :target_backport_count, :target_backport_links, public?: true
   end
 
   identities do

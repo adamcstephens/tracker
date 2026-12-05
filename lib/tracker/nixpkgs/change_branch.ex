@@ -10,6 +10,10 @@ defmodule Tracker.Nixpkgs.ChangeBranch do
   postgres do
     table "change_branches"
     repo Tracker.Repo
+
+    references do
+      reference :channel, ignore?: true
+    end
   end
 
   code_interface do
@@ -66,6 +70,13 @@ defmodule Tracker.Nixpkgs.ChangeBranch do
     belongs_to :channel_revision, Tracker.Nixpkgs.ChannelRevision,
       attribute_type: :integer,
       allow_nil?: true
+
+    belongs_to :channel, Tracker.Nixpkgs.Channel do
+      source_attribute :branch_name
+      destination_attribute :name
+      attribute_type :string
+      define_attribute? false
+    end
   end
 
   identities do

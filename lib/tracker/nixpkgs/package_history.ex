@@ -8,8 +8,77 @@ defmodule Tracker.Nixpkgs.PackageHistory do
   (per-package history is small; point-in-time diffs touch one channel).
   """
 
+  use Ash.Resource.ManualRead
+
   alias Tracker.Nixpkgs.{Channel, ChannelRevision, Package, PackageSpan}
   alias Tracker.Nixpkgs.ChannelRevision.VersionDiff
+
+  @impl Ash.Resource.ManualRead
+  def read(%Ash.Query{} = query, _data_layer_query, _opts, context) do
+    with {:ok, channel} <-
+           Channel.by_name(Ash.Query.get_argument(query, :channel), actor: context.actor),
+         {:ok, package} <-
+           Package.get_by_attribute(Ash.Query.get_argument(query, :package), actor: context.actor),
+         {:ok, spans} <- PackageSpan.by_package(package.id, channel.id) do
+      detail = Ash.Query.get_argument(query, :detail)
+      spans = Enum.sort_by(spans, & &1.valid.lower, DateTime)
+      boundaries = boundary_events(spans)
+      additions = added_ats(spans)
+
+      {changes, _previous} =
+        Enum.reduce(spans, {[], nil}, fn span, {entries, previous} ->
+          event =
+            cond do
+              MapSet.member?(additions, released_at_second(span.valid.lower)) -> :added
+              span.version != previous.version -> :version_changed
+              detail == :metadata -> :metadata_changed
+              true -> nil
+            end
+
+          if event do
+            previous_version = if event == :added, do: nil, else: previous.version
+            {[{event, span.valid.lower, span, previous_version} | entries], span}
+          else
+            {entries, span}
+          end
+        end)
+
+      removals =
+        for {:removed, at, span} <- boundaries,
+            do: {:removed, at, span, span.version}
+
+      rows = changes ++ removals
+
+      revisions =
+        revision_map(Enum.map(rows, fn {_, at, _, _} -> {channel.id, released_at_second(at)} end))
+
+      fields =
+        if detail == :metadata, do: PackageSpan.payload_columns(), else: [:version, :position]
+
+      entries =
+        Enum.map(rows, fn {event, at, span, previous_version} ->
+          revision = Map.fetch!(revisions, {channel.id, released_at_second(at)})
+
+          struct!(
+            Tracker.Nixpkgs.PackageHistoryEntry,
+            Map.take(span, fields)
+            |> Map.merge(%{
+              id: "#{span.id}:#{event}",
+              package: package.attribute,
+              channel: channel.name,
+              event: event,
+              previous_version: previous_version,
+              revision: revision.revision,
+              released_at: revision.released_at
+            })
+          )
+        end)
+
+      Ash.Query.apply_to(query, entries)
+    else
+      {:error, error} -> {:error, error}
+    end
+  end
 
   defmodule Event do
     @moduledoc "A derived package lifecycle event (added/removed) at a revision."

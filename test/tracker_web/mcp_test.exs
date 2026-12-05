@@ -21,8 +21,11 @@ defmodule TrackerWeb.McpTest do
     tools = json_response(rpc(token, "tools/list", %{}), 200)["result"]["tools"]
 
     assert Enum.sort(Enum.map(tools, & &1["name"])) == [
+             "get_change_details",
+             "get_package_history",
              "list_channel_heads",
-             "list_channel_revisions"
+             "list_channel_revisions",
+             "list_package_changes"
            ]
 
     channel = channel!()
@@ -65,9 +68,12 @@ defmodule TrackerWeb.McpTest do
     tools = json_response(rpc(token, "tools/list", %{}), 200)["result"]["tools"]
 
     assert Enum.sort(Enum.map(tools, & &1["name"])) == [
+             "get_change_details",
+             "get_package_history",
              "list_channel_heads",
              "list_channel_revisions",
-             "list_ingestion_runs"
+             "list_ingestion_runs",
+             "list_package_changes"
            ]
 
     run = ingestion_run_with_private_pipeline!()
@@ -111,6 +117,126 @@ defmodule TrackerWeb.McpTest do
     conn = rpc(nil, "tools/list", %{})
 
     assert json_response(conn, 401) == %{"error" => "missing_bearer_token"}
+  end
+
+  test "rejects anonymous calls to package investigation tools" do
+    for name <- ["get_package_history", "list_package_changes", "get_change_details"] do
+      conn = rpc(nil, "tools/call", %{name: name, arguments: %{}})
+      assert json_response(conn, 401) == %{"error" => "missing_bearer_token"}
+    end
+  end
+
+  test "package history exposes channel revision endpoints and both detail modes" do
+    user = service_account([:user])
+    %{token: token} = ApiToken.issue!(user.id, %{}, actor: user)
+    package = package!("omp")
+    channel = channel!()
+    stable = channel!()
+    first = channel_revision!(channel, %{released_at: ~U[2026-01-01 00:00:00Z]})
+    apply_package_revision!(first, [{package, %{version: "19.1.1", description: "original"}}])
+    target = channel_revision!(channel, %{released_at: ~U[2026-01-02 00:00:00Z]})
+    apply_package_revision!(target, [{package, %{version: "19.3.3", description: "target"}}])
+    metadata = channel_revision!(channel, %{released_at: ~U[2026-01-03 00:00:00Z]})
+    apply_package_revision!(metadata, [{package, %{version: "19.3.3", description: "updated"}}])
+    latest = channel_revision!(channel, %{released_at: ~U[2026-01-04 00:00:00Z]})
+    apply_package_revision!(latest, [{package, %{version: "19.4.0", description: "latest"}}])
+    stable_revision = channel_revision!(stable)
+    apply_package_revision!(stable_revision, [{package, "19.1.1"}])
+
+    versions =
+      call_tool(token, "get_package_history", %{
+        input: %{package: package.attribute, channel: channel.name, detail: "versions"},
+        limit: 100
+      })
+
+    assert Enum.map(versions["results"], & &1["version"]) == ["19.4.0", "19.3.3", "19.1.1"]
+
+    assert Enum.find(versions["results"], &(&1["version"] == "19.3.3"))["revision"] ==
+             target.revision
+
+    page =
+      call_tool(token, "get_package_history", %{
+        input: %{package: package.attribute, channel: channel.name, detail: "metadata"},
+        limit: 1,
+        offset: 1
+      })
+
+    assert [%{"revision" => revision, "description" => "updated", "version" => "19.3.3"}] =
+             page["results"]
+
+    assert revision == metadata.revision
+
+    stable_history =
+      call_tool(token, "get_package_history", %{
+        input: %{package: package.attribute, channel: stable.name}
+      })
+
+    assert [%{"revision" => revision, "version" => "19.1.1"}] = stable_history["results"]
+    assert revision == stable_revision.revision
+  end
+
+  test "change tools expose channel associations and bounded backport evidence" do
+    user = service_account([:user])
+    %{token: token} = ApiToken.issue!(user.id, %{}, actor: user)
+    package = package!()
+    other_package = package!()
+    channel = channel!()
+    other_channel = channel!()
+    revision = channel_revision!(channel)
+    change = change!(nil, %{merge_commit_sha: "source-sha", processing_status: :processed})
+    excluded = change!()
+    backport = change!()
+
+    for {pr, pkg} <- [{change, package}, {change, other_package}, {excluded, package}] do
+      Tracker.Nixpkgs.ChangePackage.load!(%{change_id: pr.id, package_id: pkg.id, type: :changed})
+    end
+
+    change_branch!(change, channel.name, revision)
+    change_branch!(excluded, other_channel.name, channel_revision!(other_channel))
+
+    Tracker.Nixpkgs.BackportLink.create!(%{
+      source_number: change.number,
+      backport_id: backport.id,
+      confidence: :confirmed,
+      evidence: ["explicit source PR reference"],
+      source_status: :imported
+    })
+
+    changes =
+      call_tool(token, "list_package_changes", %{
+        input: %{package: package.attribute, channel: channel.name},
+        limit: 1
+      })
+
+    assert [%{"number" => number, "merge_commit_sha" => "source-sha"} = row] = changes["results"]
+    assert number == change.number
+    assert row["processing_status"] == "processed"
+    assert [%{"channel_revision" => %{"revision" => sha}}] = row["change_branches"]
+    assert sha == revision.revision
+
+    [details] =
+      call_tool(token, "get_change_details", %{
+        input: %{number: change.number, association_limit: 1}
+      })
+
+    assert details["number"] == change.number
+    assert details["recorded_package_count"] == 2
+    assert length(details["change_packages"]) == 1
+    assert [%{"package" => %{"attribute" => attribute}}] = details["change_packages"]
+    assert attribute in [package.attribute, other_package.attribute]
+    assert details["source_backport_count"] == 1
+
+    assert [%{"confidence" => "confirmed", "evidence" => ["explicit source PR reference"]}] =
+             Enum.map(details["source_backport_links"], &Map.take(&1, ["confidence", "evidence"]))
+
+    [next] =
+      call_tool(token, "get_change_details", %{
+        input: %{number: change.number, association_limit: 1, association_offset: 1}
+      })
+
+    assert [%{"package" => %{"attribute" => next_attribute}}] = next["change_packages"]
+    assert next_attribute != attribute
+    assert next["source_backport_links"] == []
   end
 
   defp ingestion_run_with_private_pipeline! do

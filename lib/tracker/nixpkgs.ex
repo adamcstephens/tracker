@@ -21,6 +21,32 @@ defmodule Tracker.Nixpkgs do
       action_parameters([:limit])
       select [:revision, :released_at]
     end
+
+    tool :get_package_history, Tracker.Nixpkgs.PackageHistoryEntry, :get_package_history do
+      action_parameters([:limit, :offset])
+    end
+
+    tool :list_package_changes, Tracker.Nixpkgs.Change, :list_package_changes do
+      action_parameters([:limit, :offset])
+      load change_branches: [:channel_revision]
+    end
+
+    tool :get_change_details, Tracker.Nixpkgs.Change, :get_change_details do
+      action_parameters([])
+
+      load [
+        :recorded_package_count,
+        :recorded_file_count,
+        :recorded_branch_count,
+        :source_backport_count,
+        :target_backport_count,
+        change_packages: [:package],
+        change_files: [:file],
+        change_branches: [:channel_revision],
+        source_backport_links: [:backport],
+        target_backport_links: [:original]
+      ]
+    end
   end
 
   resources do
@@ -31,6 +57,7 @@ defmodule Tracker.Nixpkgs do
     resource Tracker.Nixpkgs.Package
     resource Tracker.Nixpkgs.UpdateLogPage
     resource Tracker.Nixpkgs.PackageSpan
+    resource Tracker.Nixpkgs.PackageHistoryEntry
     resource Tracker.Nixpkgs.ChannelRevision
     resource Tracker.Nixpkgs.Maintainer
     resource Tracker.Nixpkgs.Team
