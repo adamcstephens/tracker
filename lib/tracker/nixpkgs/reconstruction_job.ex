@@ -48,6 +48,8 @@ defmodule Tracker.Nixpkgs.ReconstructionJob do
   end
 
   code_interface do
+    define :create_internal
+    define :update_internal
     define :claim
     define :fail, args: [:id, :lease_token, :reason, :detail]
     define :submit_result, args: [:id, :lease_token, :zip_bytes]

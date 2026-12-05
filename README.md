@@ -65,9 +65,9 @@ See [Environment variables](#environment-variables) for the full reference.
 
 GitHub is off by default in development. Plain `mix phx.server` does not
 require GitHub credentials or make GitHub requests. To opt in, set
-`TRACKER_GITHUB_ENABLED=true` and supply the GitHub settings below.
-Offline mode also skips cloning or fetching nixpkgs. An existing local
-clone remains available for reads.
+`TRACKER_OFFLINE=false`, `TRACKER_GITHUB_ENABLED=true` and supply the GitHub
+settings below. Offline mode also skips cloning or fetching nixpkgs.
+An existing local clone remains available for reads.
 The NixOS service enables GitHub by default; override it with
 `services.tracker.settings.TRACKER_GITHUB_ENABLED = "false"`.
 
@@ -76,6 +76,7 @@ settings are required.
 
 | Variable | Purpose |
 | --- | --- |
+| `TRACKER_OFFLINE` | Disables all external runtime integrations and Oban execution. Defaults to `true` in development, `false` in production and test. Accepts only `true` or `false`. |
 | `TRACKER_GITHUB_ENABLED` | Enables GitHub integration. Set to `true` or `false`. |
 | `TRACKER_GITHUB_CLIENT_ID` | GitHub OAuth client ID. |
 | `TRACKER_GITHUB_CLIENT_SECRET_FILE` | Path to the OAuth client secret generated in the GitHub App's settings. |
@@ -105,10 +106,65 @@ are supported, the file takes precedence; an unreadable file fails startup.
 | `PLAYWRIGHT_BROWSERS_PATH` | Browser binary directory supplied by the Nix dev shell. |
 | `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` | Set to `1` by the Nix dev shell to use packaged browsers rather than downloading them. |
 
+## Development dataset
+
+Run `just dev` to migrate, initialize the default offline development database and
+start Phoenix. `mix ecto.setup` also initializes it; `mix phx.server` alone does
+not run seeds. Production and test setup never automatically load the dataset.
+
+The first initialization requires an empty database, including accounts and queued
+Oban jobs. Imported data is rejected rather than erased or mixed with demo data.
+The fixture rows and a singleton completion marker commit in one transaction:
+failure rolls both back. Subsequent setup is a complete no-op, preserving edits,
+deletions, subscriptions and read/saved notification state. It does not repair
+missing records or refresh the snapshot.
+
+To deliberately discard **all local database data** and rebuild the dataset:
+
+```sh
+mix ecto.reset
+```
+
+The local [upstream bundle](priv/dev_seed/upstream.json) records selected captured
+inputs; [provenance](priv/dev_seed/provenance.json) identifies their sources and
+the deterministic synthetic scenarios and pagination volume derived from them.
+The dataset materializes persisted projections of release channels, package and
+option histories, GitHub PRs, update-log links and Hydra status. It is not a
+service emulator: no periodic simulated updates, downloaded log bodies, metric
+history or offline copies of linked external pages are provided.
+
+Development defaults to `TRACKER_OFFLINE=true`. Seeding and default application
+runtime do not contact external services. Offline mode overrides GitHub, Discord
+and S3 configuration, disables nixpkgs clone/fetch and all Oban queues/plugins,
+including execution of already queued jobs. Seed-generated fanout jobs are
+removed before initialization commits. Dependency and build-tool downloads
+during setup are still allowed.
+
+On the local development machine on 2026-12-05, a fresh `mix ecto.setup` took
+9.715 seconds with external networking disabled. This measured database creation,
+all migrations, the full dataset and local credential issuance—not seeding alone.
+Dependencies and compilation were already complete and are excluded from that
+measurement.
+
+To explicitly enable external runtime integrations, set `TRACKER_OFFLINE=false`.
+Online setup skips demo initialization and its empty-database check, and may
+contact external services. Initialize the dataset with default offline setup
+first if you want it. GitHub additionally requires `TRACKER_GITHUB_ENABLED=true`
+and its credentials; it remains independently disabled by default in development.
+
 ## Signing in during development
 
-GitHub OAuth is disabled by default in development. To access logged-in
-pages (inbox, subscriptions, account settings) offline, create a local user:
+The initial dataset includes an admin named `dev`. Successful first initialization
+writes `.dev-login.json` (gitignored, mode 0600) and prints a local sign-in URL.
+Repeat setup neither rotates nor recreates that file, even if it is missing.
+Credential issuance happens after the database commit: a file-write failure
+leaves the dataset initialized. Recover a missing credential or rotate it with:
+
+```sh
+mix tracker.dev_user.create --username dev --admin --notifications 0
+```
+
+GitHub OAuth is disabled by default in development. To create another local user:
 
 ```sh
 mix tracker.dev_user.create [--username devuser] [--admin] [--notifications 12]

@@ -1,6 +1,56 @@
 defmodule Tracker.RuntimeConfigTest do
   use ExUnit.Case, async: false
 
+  test "development defaults offline despite inherited integration credentials" do
+    config =
+      production_config(
+        [
+          {"TRACKER_GITHUB_ENABLED", "true"},
+          {"TRACKER_GITHUB_APP_PRIVATE_KEY_FILE", "/missing"},
+          {"TRACKER_DISCORD_TOKEN_FILE", "/missing"},
+          {"TRACKER_S3_BUCKET", "inherited"},
+          {"TRACKER_S3_ACCESS_KEY_FILE", "/missing"}
+        ],
+        :dev
+      )
+
+    assert config[:tracker][:offline]
+    refute config[:tracker][:github_enabled]
+    refute config[:tracker][:github]
+    refute config[:nostrum][:token]
+    refute config[:tracker][:s3_cache]
+    refute config[:tracker][:github_s3_cache]
+    assert config[:tracker][Tracker.GitServer][:github_enabled] == false
+
+    path = Path.join(System.tmp_dir!(), "offline-git-#{System.unique_integer([:positive])}")
+
+    git =
+      start_supervised!(
+        {Tracker.GitServer,
+         Keyword.merge(config[:tracker][Tracker.GitServer],
+           name: nil,
+           repo_url: "https://github.com/NixOS/nixpkgs.git",
+           path: path
+         )}
+      )
+
+    refute Tracker.GitServer.ready?(git)
+    assert Tracker.GitServer.fetch(git) == {:error, :github_disabled}
+    refute File.exists?(path)
+  end
+
+  test "test runtime remains online by default" do
+    config = production_config([], :test)
+    refute config[:tracker][:offline]
+    assert config[:tracker][:github_enabled]
+  end
+
+  test "invalid offline enablement fails explicitly" do
+    assert_raise RuntimeError, ~r/TRACKER_OFFLINE must be true or false/, fn ->
+      production_config([{"TRACKER_OFFLINE", "tru"}], :dev)
+    end
+  end
+
   test "development disables GitHub without requiring credentials" do
     previous = System.get_env("TRACKER_GITHUB_ENABLED")
 
@@ -15,13 +65,20 @@ defmodule Tracker.RuntimeConfigTest do
   end
 
   test "development can opt into GitHub with credentials" do
-    config = production_config([{"TRACKER_GITHUB_ENABLED", "true"}], :dev)
+    config =
+      production_config(
+        [{"TRACKER_OFFLINE", "false"}, {"TRACKER_GITHUB_ENABLED", "true"}],
+        :dev
+      )
+
+    refute config[:tracker][:offline]
     assert config[:tracker][:github_enabled]
     assert config[:tracker][:github][:client_id] == "client"
   end
 
   test "production keeps GitHub enabled by default" do
     config = production_config([])
+    refute config[:tracker][:offline]
     assert config[:tracker][:github_enabled]
     assert config[:tracker][:github][:client_id] == "client"
   end
@@ -217,6 +274,7 @@ defmodule Tracker.RuntimeConfigTest do
 
   defp production_config(overrides, env \\ :prod) do
     environment = [
+      {"TRACKER_OFFLINE", nil},
       {"TRACKER_GITHUB_ENABLED", nil},
       {"TRACKER_GITHUB_CLIENT_ID", "client"},
       {"TRACKER_GITHUB_CLIENT_SECRET_FILE", __ENV__.file},

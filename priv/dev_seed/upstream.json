@@ -1,0 +1,523 @@
+{
+  "options": {
+    "services.openssh.package": {
+      "declarations": [
+        "/nix/store/p5sq2bv7s7s6w77f8m8a8w0kzh76pdip-source/nixos/modules/services/networking/ssh/sshd.nix"
+      ],
+      "default": {
+        "_type": "literalExpression",
+        "text": "programs.ssh.package"
+      },
+      "description": "OpenSSH package to use for sshd.",
+      "type": "package"
+    }
+  },
+  "packages": {
+    "hello": {
+      "meta": {
+        "description": "Program that produces a familiar, friendly greeting",
+        "homepage": "https://www.gnu.org/software/hello/manual/",
+        "license": {
+          "deprecated": false,
+          "free": true,
+          "fullName": "GNU General Public License v3.0 or later",
+          "licenseType": "simple",
+          "redistributable": true,
+          "shortName": "gpl3Plus",
+          "spdxId": "GPL-3.0-or-later",
+          "url": "https://spdx.org/licenses/GPL-3.0-or-later.html"
+        },
+        "maintainers": [
+          {
+            "email": "post@steffenvogel.de",
+            "github": "stv0g",
+            "githubId": 285829,
+            "keys": [
+              {
+                "fingerprint": "09BE 3BAE 8D55 D4CD 8579  285A 9675 EAC3 4897 E6E2"
+              }
+            ],
+            "matrix": "@stv0ge:matrix.org",
+            "name": "Steffen Vogel"
+          }
+        ],
+        "platforms": [
+          "x86_64-linux",
+          "aarch64-darwin",
+          "aarch64-linux",
+          "i686-cygwin",
+          "x86_64-cygwin",
+          "i686-freebsd",
+          "x86_64-freebsd",
+          "aarch64-freebsd",
+          "aarch64-genode",
+          "i686-genode",
+          "x86_64-genode",
+          "x86_64-solaris",
+          "javascript-ghcjs",
+          "arc-linux",
+          "armv5tel-linux",
+          "armv6l-linux",
+          "armv7a-linux",
+          "armv7l-linux",
+          "i686-linux",
+          "loongarch64-linux",
+          "m68k-linux",
+          "sh4-linux",
+          "microblaze-linux",
+          "microblazeel-linux",
+          "mips-linux",
+          "mips64-linux",
+          "mips64el-linux",
+          "mipsel-linux",
+          "powerpc-linux",
+          "powerpc64-linux",
+          "powerpc64le-linux",
+          "riscv32-linux",
+          "riscv64-linux",
+          "s390-linux",
+          "s390x-linux",
+          "mmix-mmixware",
+          "aarch64-netbsd",
+          "armv6l-netbsd",
+          "armv7a-netbsd",
+          "armv7l-netbsd",
+          "i686-netbsd",
+          "m68k-netbsd",
+          "mipsel-netbsd",
+          "powerpc-netbsd",
+          "riscv32-netbsd",
+          "riscv64-netbsd",
+          "x86_64-netbsd",
+          "aarch64_be-none",
+          "aarch64-none",
+          "arm-none",
+          "armv6l-none",
+          "avr-none",
+          "i686-none",
+          "microblaze-none",
+          "microblazeel-none",
+          "mips-none",
+          "mips64-none",
+          "msp430-none",
+          "or1k-none",
+          "m68k-none",
+          "powerpc-none",
+          "powerpcle-none",
+          "riscv32-none",
+          "riscv64-none",
+          "rx-none",
+          "s390-none",
+          "s390x-none",
+          "vc4-none",
+          "x86_64-none",
+          "i686-openbsd",
+          "x86_64-openbsd",
+          "x86_64-redox",
+          "wasm64-wasip1",
+          "wasm32-wasip1",
+          "aarch64-windows",
+          "x86_64-windows",
+          "i686-windows",
+          "aarch64-uefi",
+          "x86_64-uefi"
+        ],
+        "position": "/nix/store/p5sq2bv7s7s6w77f8m8a8w0kzh76pdip-source/pkgs/by-name/he/hello/package.nix:58"
+      },
+      "outputs": [
+        "out"
+      ],
+      "pname": "hello",
+      "version": "2.12.3"
+    },
+    "lilypond-unstable": {
+      "meta": {
+        "description": "Music typesetting system",
+        "homepage": "https://lilypond.org/",
+        "license": [
+          {
+            "deprecated": false,
+            "free": true,
+            "fullName": "GNU General Public License v3.0 or later",
+            "licenseType": "simple",
+            "redistributable": true,
+            "shortName": "gpl3Plus",
+            "spdxId": "GPL-3.0-or-later",
+            "url": "https://spdx.org/licenses/GPL-3.0-or-later.html"
+          },
+          {
+            "deprecated": false,
+            "free": true,
+            "fullName": "GNU General Public License v3.0 only",
+            "licenseType": "simple",
+            "redistributable": true,
+            "shortName": "gpl3Only",
+            "spdxId": "GPL-3.0-only",
+            "url": "https://spdx.org/licenses/GPL-3.0-only.html"
+          },
+          {
+            "deprecated": false,
+            "free": true,
+            "fullName": "GNU Free Documentation License v1.3 or later",
+            "licenseType": "simple",
+            "redistributable": true,
+            "shortName": "fdl13Plus",
+            "spdxId": "GFDL-1.3-or-later",
+            "url": "https://spdx.org/licenses/GFDL-1.3-or-later.html"
+          },
+          {
+            "deprecated": false,
+            "free": true,
+            "fullName": "SIL Open Font License 1.1",
+            "licenseType": "simple",
+            "redistributable": true,
+            "shortName": "ofl",
+            "spdxId": "OFL-1.1",
+            "url": "https://spdx.org/licenses/OFL-1.1.html"
+          }
+        ],
+        "maintainers": [
+          {
+            "github": "eclairevoyant",
+            "githubId": 848000,
+            "name": "\u00e9clairevoyant"
+          },
+          {
+            "email": "eric@ericb.me",
+            "github": "yurrriq",
+            "githubId": 1866448,
+            "name": "Eric Bailey"
+          }
+        ],
+        "platforms": [
+          "x86_64-linux",
+          "aarch64-darwin",
+          "aarch64-linux",
+          "i686-cygwin",
+          "x86_64-cygwin",
+          "i686-freebsd",
+          "x86_64-freebsd",
+          "aarch64-freebsd",
+          "aarch64-genode",
+          "i686-genode",
+          "x86_64-genode",
+          "x86_64-solaris",
+          "javascript-ghcjs",
+          "arc-linux",
+          "armv5tel-linux",
+          "armv6l-linux",
+          "armv7a-linux",
+          "armv7l-linux",
+          "i686-linux",
+          "loongarch64-linux",
+          "m68k-linux",
+          "sh4-linux",
+          "microblaze-linux",
+          "microblazeel-linux",
+          "mips-linux",
+          "mips64-linux",
+          "mips64el-linux",
+          "mipsel-linux",
+          "powerpc-linux",
+          "powerpc64-linux",
+          "powerpc64le-linux",
+          "riscv32-linux",
+          "riscv64-linux",
+          "s390-linux",
+          "s390x-linux",
+          "mmix-mmixware",
+          "aarch64-netbsd",
+          "armv6l-netbsd",
+          "armv7a-netbsd",
+          "armv7l-netbsd",
+          "i686-netbsd",
+          "m68k-netbsd",
+          "mipsel-netbsd",
+          "powerpc-netbsd",
+          "riscv32-netbsd",
+          "riscv64-netbsd",
+          "x86_64-netbsd",
+          "aarch64_be-none",
+          "aarch64-none",
+          "arm-none",
+          "armv6l-none",
+          "avr-none",
+          "i686-none",
+          "microblaze-none",
+          "microblazeel-none",
+          "mips-none",
+          "mips64-none",
+          "msp430-none",
+          "or1k-none",
+          "m68k-none",
+          "powerpc-none",
+          "powerpcle-none",
+          "riscv32-none",
+          "riscv64-none",
+          "rx-none",
+          "s390-none",
+          "s390x-none",
+          "vc4-none",
+          "x86_64-none",
+          "i686-openbsd",
+          "x86_64-openbsd",
+          "x86_64-redox",
+          "wasm64-wasip1",
+          "wasm32-wasip1",
+          "aarch64-windows",
+          "x86_64-windows",
+          "i686-windows",
+          "aarch64-uefi",
+          "x86_64-uefi"
+        ],
+        "position": "/nix/store/p5sq2bv7s7s6w77f8m8a8w0kzh76pdip-source/pkgs/by-name/li/lilypond/package.nix:137"
+      },
+      "outputs": [
+        "out",
+        "man"
+      ],
+      "pname": "lilypond",
+      "version": "2.27.5"
+    },
+    "openssh": {
+      "meta": {
+        "description": "Implementation of the SSH protocol",
+        "homepage": "https://www.openssh.com/",
+        "license": {
+          "deprecated": false,
+          "free": true,
+          "fullName": "BSD 2-clause \"Simplified\" License",
+          "licenseType": "simple",
+          "redistributable": true,
+          "shortName": "bsd2",
+          "spdxId": "BSD-2-Clause",
+          "url": "https://spdx.org/licenses/BSD-2-Clause.html"
+        },
+        "maintainers": [
+          {
+            "email": "janne@hess.ooo",
+            "github": "dasJ",
+            "githubId": 4971975,
+            "matrix": "@janne.hess:helsinki-systems.de",
+            "name": "Janne He\u00df"
+          },
+          {
+            "email": "joachim.ernst@helsinki-systems.de",
+            "github": "helsinki-Jo",
+            "githubId": 155722885,
+            "name": "Joachim Ernst"
+          },
+          {
+            "email": "me+nixpkgs@numin.it",
+            "github": "numinit",
+            "githubId": 369111,
+            "keys": [
+              {
+                "fingerprint": "XX/0lMz82MpucPqf0KG+5EJoozzNRi8i/t59byD2kNo"
+              },
+              {
+                "fingerprint": "dye2C1N4RQaf+8ht5Ipd52BbnnuwBtdXxocPzk8b2mw"
+              },
+              {
+                "fingerprint": "FD28 F9C9 81C5 D78E 56E8  8311 5C3E B94D 198F 1491"
+              },
+              {
+                "fingerprint": "C48F 475F 30A9 B192 3213  D5D5 C6E2 4809 77B2 F2F4"
+              },
+              {
+                "fingerprint": "190B DA97 F616 DE35 6899  ED17 F819 F1AF 2FC1 C1FF"
+              }
+            ],
+            "name": "Morgan Jones"
+          },
+          {
+            "email": "philip.taron@gmail.com",
+            "github": "philiptaron",
+            "githubId": 43863,
+            "name": "Philip Taron"
+          },
+          {
+            "email": "balsoft75@gmail.com",
+            "github": "balsoft",
+            "githubId": 18467667,
+            "name": "Alexander Bantyev"
+          },
+          {
+            "email": "andreas@rammhold.de",
+            "github": "andir",
+            "githubId": 638836,
+            "name": "Andreas Rammhold"
+          },
+          {
+            "email": "pyrox@pyrox.dev",
+            "github": "pyrox0",
+            "githubId": 35778371,
+            "keys": [
+              {
+                "fingerprint": "4CA9 72FB ADC8 1416 0F10  3138 FE1D 8A7D 620C 611F"
+              }
+            ],
+            "matrix": "@pyrox:pyrox.dev",
+            "name": "Pyrox"
+          }
+        ],
+        "platforms": [
+          "x86_64-linux",
+          "aarch64-darwin",
+          "aarch64-linux",
+          "i686-cygwin",
+          "x86_64-cygwin",
+          "i686-freebsd",
+          "x86_64-freebsd",
+          "aarch64-freebsd",
+          "x86_64-solaris",
+          "arc-linux",
+          "armv5tel-linux",
+          "armv6l-linux",
+          "armv7a-linux",
+          "armv7l-linux",
+          "i686-linux",
+          "loongarch64-linux",
+          "m68k-linux",
+          "sh4-linux",
+          "microblaze-linux",
+          "microblazeel-linux",
+          "mips-linux",
+          "mips64-linux",
+          "mips64el-linux",
+          "mipsel-linux",
+          "powerpc-linux",
+          "powerpc64-linux",
+          "powerpc64le-linux",
+          "riscv32-linux",
+          "riscv64-linux",
+          "s390-linux",
+          "s390x-linux",
+          "aarch64-netbsd",
+          "armv6l-netbsd",
+          "armv7a-netbsd",
+          "armv7l-netbsd",
+          "i686-netbsd",
+          "m68k-netbsd",
+          "mipsel-netbsd",
+          "powerpc-netbsd",
+          "riscv32-netbsd",
+          "riscv64-netbsd",
+          "x86_64-netbsd",
+          "i686-openbsd",
+          "x86_64-openbsd",
+          "x86_64-redox",
+          "aarch64-windows",
+          "x86_64-windows",
+          "i686-windows"
+        ],
+        "position": "/nix/store/p5sq2bv7s7s6w77f8m8a8w0kzh76pdip-source/pkgs/tools/networking/openssh/common.nix:281"
+      },
+      "outputs": [
+        "out",
+        "dev",
+        "man"
+      ],
+      "pname": "openssh",
+      "version": "10.6p1"
+    }
+  },
+  "team": {
+    "enableFeatureFreezePing": true,
+    "members": [
+      {
+        "email": "aaron@fosslib.net",
+        "github": "aanderse",
+        "githubId": 7755101,
+        "matrix": "@aanderse:nixos.dev",
+        "name": "Aaron Andersen"
+      },
+      {
+        "email": "arian.vanputten@gmail.com",
+        "github": "arianvp",
+        "githubId": 628387,
+        "name": "Arian van Putten"
+      },
+      {
+        "email": "nixpkgs@emily.moe",
+        "github": "emilazy",
+        "githubId": 18535642,
+        "name": "Emily"
+      },
+      {
+        "email": "lucas+nix@m1cr0man.com",
+        "github": "m1cr0man",
+        "githubId": 3044438,
+        "name": "Lucas Savva"
+      }
+    ],
+    "scope": "Maintain ACME-related packages and modules.",
+    "shortName": "ACME"
+  },
+  "pull_request": {
+    "number": 460000,
+    "node_id": "PR_kwDOAEVQ_M6yW15i",
+    "title": "lilypond-unstable: 2.25.29 -> 2.25.32",
+    "state": "closed",
+    "draft": false,
+    "html_url": "https://github.com/NixOS/nixpkgs/pull/460000",
+    "created_at": "2025-11-09T08:25:50Z",
+    "updated_at": "2026-02-01T00:39:16Z",
+    "closed_at": "2026-01-31T22:55:01Z",
+    "merged_at": "2026-01-31T22:55:01Z",
+    "merge_commit_sha": "545433cfbefb2605d326e1782c85e5de70a41c88",
+    "user": {
+      "login": "r-ryantm",
+      "id": 37933096
+    },
+    "base": {
+      "ref": "master",
+      "sha": "a2a60770043dfc12f8926cccf40a3a0103742da6"
+    },
+    "head": {
+      "ref": "auto-update/lilypond-unstable",
+      "sha": "482308d8aad16277e103b8118127c7e96052a466"
+    }
+  },
+  "channel_revision": [
+    {
+      "metric": {
+        "__name__": "channel_revision",
+        "channel": "nixos-unstable-small",
+        "current": "1",
+        "instance": "127.0.0.1:9402",
+        "job": "channel-updates",
+        "revision": "0324824d391a4e41433870897588d2e97cd8b812",
+        "status": "rolling",
+        "variant": "small"
+      },
+      "value": [
+        1796445306.152,
+        "1"
+      ]
+    }
+  ],
+  "hydra_job_failed": [
+    {
+      "metric": {
+        "__name__": "hydra_job_failed",
+        "channel": "nixos-unstable-small",
+        "current": "1",
+        "exported_job": "tested",
+        "instance": "hydra.nixos.org:443",
+        "job": "channel-job-nixos-unstable-small",
+        "jobset": "unstable-small",
+        "project": "nixos"
+      },
+      "value": [
+        1796445306.499,
+        "0"
+      ]
+    }
+  ],
+  "update_log_links": [
+    "hello/",
+    "lilypond-unstable/",
+    "openssh/"
+  ]
+}

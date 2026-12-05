@@ -18,6 +18,16 @@ fetch_secret! = fn name ->
   get_secret.(name) || System.fetch_env!(name)
 end
 
+offline =
+  case System.get_env("TRACKER_OFFLINE") do
+    nil -> config_env() == :dev
+    "true" -> true
+    "false" -> false
+    value -> raise "TRACKER_OFFLINE must be true or false, got: #{inspect(value)}"
+  end
+
+config :tracker, :offline, offline
+
 config :zoneinfo, tzpath: System.get_env("TZDIR", "/usr/share/zoneinfo")
 
 req_defaults = [plugins: [Tracker.HTTPRequestLogging]]
@@ -100,15 +110,25 @@ if managed_path = System.get_env("NIXPKGS_GIT_MANAGED_PATH") do
   config :tracker, Tracker.GitServer, managed_path: managed_path
 end
 
-if token = get_secret.("TRACKER_DISCORD_TOKEN") do
-  config :nostrum, token: token
+if offline do
+  config :nostrum, token: nil
+  config :tracker, Tracker.GitServer, github_enabled: false
+else
+  if token = get_secret.("TRACKER_DISCORD_TOKEN") do
+    config :nostrum, token: token
+  end
 end
 
 if token = get_secret.("TRACKER_METRICS_TOKEN") do
   config :tracker, :metrics_token, token
 end
 
-if System.get_env("TRACKER_S3_BUCKET") do
+if offline do
+  config :tracker, :s3_cache, nil
+  config :tracker, :github_s3_cache, nil
+end
+
+if not offline and System.get_env("TRACKER_S3_BUCKET") do
   s3_opts = [
     bucket: System.fetch_env!("TRACKER_S3_BUCKET"),
     access_key_id: fetch_secret!.("TRACKER_S3_ACCESS_KEY"),
@@ -128,6 +148,8 @@ github_enabled =
     "false" -> false
     value -> raise "TRACKER_GITHUB_ENABLED must be true or false, got: #{inspect(value)}"
   end
+
+github_enabled = github_enabled and not offline
 
 config :tracker, :github_enabled, github_enabled
 

@@ -42,6 +42,7 @@ defmodule Tracker.Notifications.Notification do
   end
 
   code_interface do
+    define :create
     define :for_user
     define :for_inbox
     define :matching

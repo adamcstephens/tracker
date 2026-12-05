@@ -51,6 +51,7 @@ defmodule Tracker.Accounts.User do
   end
 
   code_interface do
+    define :register_with_github
     define :create_service_account, args: [:name, :roles]
     define :grant_admin
     define :get_by_github_username, args: [:github_username]

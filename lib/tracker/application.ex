@@ -1,11 +1,14 @@
 defmodule Tracker.Application do
-  # See https://hexdocs.pm/elixir/Application.html
-  # for more information on OTP Applications
-  @moduledoc false
+  @moduledoc """
+  Starts the application services and applies runtime integration policy.
+
+  Offline runtime retains local services while disabling all background job
+  processing and Discord connections.
+  """
 
   use Application
 
-  @impl true
+  @impl Application
   def start(_type, _args) do
     Oban.Telemetry.attach_default_logger(:debug)
 
@@ -18,10 +21,9 @@ defmodule Tracker.Application do
       # linked subtask) is reported back rather than killing the StepWorker.
       {Task.Supervisor, name: Tracker.Ingestion.StepTaskSupervisor},
       {Oban,
-       AshOban.config(
-         Application.fetch_env!(:tracker, :ash_domains),
-         Application.fetch_env!(:tracker, Oban) |> oban_config()
-       )},
+       Application.fetch_env!(:tracker, :ash_domains)
+       |> AshOban.config(Application.fetch_env!(:tracker, Oban))
+       |> oban_config()},
       GitHub.Auth.Cache,
       TrackerWeb.Telemetry,
       {Phoenix.PubSub, name: Tracker.PubSub},
@@ -43,7 +45,7 @@ defmodule Tracker.Application do
 
   # Tell Phoenix to update the endpoint configuration
   # whenever the application is updated.
-  @impl true
+  @impl Application
   def config_change(changed, _new, removed) do
     TrackerWeb.Endpoint.config_change(changed, removed)
     :ok
@@ -51,6 +53,14 @@ defmodule Tracker.Application do
 
   @doc false
   def oban_config(config) do
+    if Application.get_env(:tracker, :offline, false) do
+      Keyword.merge(config, queues: [], plugins: [])
+    else
+      github_oban_config(config)
+    end
+  end
+
+  defp github_oban_config(config) do
     if Tracker.GitHub.enabled?() do
       config
     else
@@ -81,8 +91,8 @@ defmodule Tracker.Application do
 
   @doc false
   def discord_children do
-    case Application.get_env(:nostrum, :token) do
-      token when is_binary(token) and token != "" ->
+    case {Application.get_env(:tracker, :offline, false), Application.get_env(:nostrum, :token)} do
+      {false, token} when is_binary(token) and token != "" ->
         [Nostrum.Application, Tracker.Discord.Consumer]
 
       _ ->

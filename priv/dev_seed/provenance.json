@@ -1,0 +1,37 @@
+{
+  "captured_at": "2026-12-05",
+  "bundle": "upstream.json",
+  "sources": [
+    {
+      "source": "https://releases.nixos.org/nixos/unstable/nixos-26.11pre1125864.2786a2a72088/nixexprs.tar.zst",
+      "revision": "2786a2a72088ecf32aea5b3ec52099e6a7cff78f",
+      "records": "Selected fields from evaluated hello, openssh, lilypond-unstable derivations; services.openssh.package option; lib.teams.acme. Original metadata field names, values and store declaration paths retained in capture.",
+      "method": "nix eval using this repository's locked nixpkgs input. hello.src realized with nix build --no-link before capture. No added dependency pins."
+    },
+    {
+      "source": "https://api.github.com/repos/NixOS/nixpkgs/pulls/460000",
+      "records": "Selected PR fields including original number, title, user, base/head refs and SHAs, merge SHA and timestamps. Unused body/repository expansion omitted."
+    },
+    {
+      "source": "https://prometheus.nixos.org/api/v1/query?query=channel_revision",
+      "records": "One nixos-unstable-small sample including metric labels and timestamp/value. Captured channel revision is reference provenance, not the seed's synthetic commit history."
+    },
+    {
+      "source": "https://prometheus.nixos.org/api/v1/query?query=hydra_job_failed",
+      "records": "One nixos-unstable-small sample; project/jobset/exported_job supply the persisted Hydra projection."
+    },
+    {
+      "source": "https://nixpkgs-update-logs.nix-community.org/",
+      "records": "Three actual root directory anchor hrefs: hello/, openssh/, lilypond-unstable/. No log bodies fetched or bundled."
+    }
+  ],
+  "derivations": {
+    "channels": "Three local channels, each with 20 daily chronological revisions beginning 2026-02-01. SHA1 of tracker-dev-seed:<channel>:<index> is explicitly synthetic; demo release URLs describe synthetic records, not actual released builds. unstable and stable lag one/two version steps, with delayed branch propagation.",
+    "packages": "Original hello, openssh and lilypond-unstable metadata retained, normalized to persisted payload shapes. demo.hello01..20 copy hello and change version every revision. hello is unchanged. demo.metadata changes metadata only at revision 10. demo.returning disappears at revisions 6..8 and returns at 9. demo.moved changes source/declaration paths and option package relationship at 10.",
+    "options": "services.openssh.package is the captured shape. Other services.demo.* options are derived copies with explicit pkgs.<attribute> defaults. The original option default references programs.ssh.package; seeded defaults resolve the local package links. Captured store prefixes are stripped from persisted repository-relative paths.",
+    "metadata": "18 demo-maintainer-NN identities with synthetic GitHub IDs 90000001..90000018, 18 demo-team-NN teams, plus captured hello/ACME maintainers and ACME team. Demo relationships intentionally fan out for pagination; they are not claims about actual upstream ownership.",
+    "pull_requests": "PR460000 fields are captured, but its package/file and synthetic channel associations are locally derived. Its historical lilypond 2.25.32 update and the newer captured package metadata are different snapshots; no synthetic February revision asserts actual upstream containment of that merge. Synthetic PRs 9000001..9000024 have [derived demo] titles, derived-demo labels, no external URLs and explicit local bodies. States cover merged/open/draft/closed. PR9000024 is a release-25.11 backport of PR9000001; master changes propagate only to unstable channels. Derived merges occur before their linked channel revisions.",
+    "hydra": "Small channel successful using captured Hydra labels; unstable deliberately failed; stable unchecked. Revision selections reference only present seeded packages.",
+    "offline": "The runtime seed reads only the committed JSON bundle; none of the source URLs are fetched during setup or seeding."
+  }
+}
