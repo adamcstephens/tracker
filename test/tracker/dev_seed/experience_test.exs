@@ -116,39 +116,10 @@ defmodule Tracker.DevSeed.ExperienceTest do
       end
     end
 
-    runs = IngestionRun.read!()
-    assert MapSet.new(runs, & &1.status) == MapSet.new([:completed, :failed, :running])
-    pipelines = Pipeline.read!()
-
-    assert MapSet.new(pipelines, & &1.status) ==
-             MapSet.new([:completed, :failed, :stuck, :running, :pending])
-
-    assert Enum.all?(
-             Enum.filter(pipelines, &(&1.status in [:failed, :stuck])),
-             &(&1.error != nil and &1.failed_step != nil)
-           )
-
-    assert Enum.all?(pipelines, &(&1.ingestion_run_id in Enum.map(runs, fn run -> run.id end)))
-
-    for pipeline <- pipelines do
-      if pipeline.status == :completed do
-        assert pipeline.channel_revision_id in Enum.map(context.revisions, & &1.id)
-        assert MapSet.new(pipeline.completed_steps) == MapSet.new(pipeline.active_steps)
-      else
-        assert pipeline.channel_revision_id == nil
-        assert pipeline.completed_steps == []
-        predecessor = Enum.find(pipelines, &(&1.id == pipeline.predecessor_id))
-        assert DateTime.after?(pipeline.released_at, predecessor.released_at)
-        assert predecessor.channel_id == pipeline.channel_id
-        if pipeline.status != :pending, do: assert(predecessor.status == :completed)
-      end
-    end
-
-    assert [%{status: :failed, last_error: error}] =
-             Ash.read!(ReconstructionJob, authorize?: false)
-
-    assert error =~ "offline"
-    assert MapSet.new(ChangeReconcileSkip.read!(), & &1.kind) == MapSet.new([:issue, :not_found])
+    assert IngestionRun.read!() == []
+    assert Pipeline.read!() == []
+    assert Ash.read!(ReconstructionJob, authorize?: false) == []
+    assert ChangeReconcileSkip.read!() == []
     assert Tracker.Repo.aggregate(Oban.Job, :count) == jobs_before
   end
 end

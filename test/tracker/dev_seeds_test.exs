@@ -8,6 +8,13 @@ defmodule Tracker.DevSeedsTest do
   alias Tracker.Notifications.Notification
   alias Tracker.Notifications.PackageSubscription
 
+  @unseeded_resources [
+    Tracker.Ingestion.IngestionRun,
+    Tracker.Ingestion.Pipeline,
+    Tracker.Nixpkgs.ReconstructionJob,
+    Tracker.Nixpkgs.ChangeReconcileSkip
+  ]
+
   setup do
     path = Path.join(System.tmp_dir!(), "dev-seeds-#{System.unique_integer([:positive])}.json")
     Application.put_env(:tracker, :dev_login_file, path)
@@ -35,7 +42,11 @@ defmodule Tracker.DevSeedsTest do
     assert Repo.exists?("dev_seed_initializations")
 
     for {resource, rows} <- snapshot() do
-      assert rows != [], "missing development records for #{inspect(resource)}"
+      if resource in @unseeded_resources do
+        assert rows == [], "unexpected operational fixtures for #{inspect(resource)}"
+      else
+        assert rows != [], "missing development records for #{inspect(resource)}"
+      end
     end
 
     refute Repo.exists?(Oban.Job)
