@@ -22,7 +22,7 @@ defmodule Tracker.Nixpkgs do
       select [:revision, :released_at]
     end
 
-    tool :get_package_history, Tracker.Nixpkgs.PackageHistoryEntry, :get_package_history do
+    tool :get_package_history, Tracker.Nixpkgs.PackageHistory, :get_package_history do
       action_parameters([:limit, :offset])
     end
 
@@ -57,7 +57,7 @@ defmodule Tracker.Nixpkgs do
     resource Tracker.Nixpkgs.Package
     resource Tracker.Nixpkgs.UpdateLogPage
     resource Tracker.Nixpkgs.PackageSpan
-    resource Tracker.Nixpkgs.PackageHistoryEntry
+    resource Tracker.Nixpkgs.PackageHistory
     resource Tracker.Nixpkgs.ChannelRevision
     resource Tracker.Nixpkgs.Maintainer
     resource Tracker.Nixpkgs.Team

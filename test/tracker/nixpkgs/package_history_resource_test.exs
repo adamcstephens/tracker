@@ -1,8 +1,8 @@
-defmodule Tracker.Nixpkgs.PackageHistoryEntryTest do
+defmodule Tracker.Nixpkgs.PackageHistoryResourceTest do
   use Tracker.DataCase, async: true
 
   alias Tracker.Fixtures
-  alias Tracker.Nixpkgs.PackageHistoryEntry
+  alias Tracker.Nixpkgs.PackageHistory
 
   setup do
     channel = Fixtures.channel!()
@@ -103,7 +103,7 @@ defmodule Tracker.Nixpkgs.PackageHistoryEntryTest do
   end
 
   defp history(context, arguments \\ %{}, options \\ []) do
-    PackageHistoryEntry.get_package_history(
+    PackageHistory.get_package_history(
       Map.merge(%{package: context.package.attribute, channel: context.channel.name}, arguments),
       Keyword.put(options, :actor, context.actor)
     )
