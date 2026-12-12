@@ -27,6 +27,16 @@ defmodule Tracker.DevSeedsTest do
     %{login_path: path}
   end
 
+  test "initialization ignores derived resources when checking an empty database" do
+    resources =
+      Application.fetch_env!(:tracker, :ash_domains)
+      |> Enum.flat_map(&Ash.Domain.Info.resources/1)
+
+    assert Enum.any?(resources, &(Ash.Resource.Info.data_layer(&1) != AshPostgres.DataLayer))
+    assert {:seeded, :initialized} = DevSeeds.initialize!(fn -> :initialized end)
+    assert Repo.exists?("dev_seed_initializations")
+  end
+
   test "initialization commits fixtures and marker without queued fanout", %{login_path: path} do
     logs =
       ExUnit.CaptureLog.capture_log(fn ->
@@ -160,6 +170,7 @@ defmodule Tracker.DevSeedsTest do
   defp snapshot do
     Application.fetch_env!(:tracker, :ash_domains)
     |> Enum.flat_map(&Ash.Domain.Info.resources/1)
+    |> Enum.filter(&(Ash.Resource.Info.data_layer(&1) == AshPostgres.DataLayer))
     |> Enum.map(fn resource ->
       {resource, Enum.sort(Repo.all(resource))}
     end)

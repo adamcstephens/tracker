@@ -50,6 +50,7 @@ defmodule Tracker.DevSeeds do
             resources =
               Application.fetch_env!(:tracker, :ash_domains)
               |> Enum.flat_map(&Ash.Domain.Info.resources/1)
+              |> Enum.filter(&(Ash.Resource.Info.data_layer(&1) == AshPostgres.DataLayer))
 
             ensure_empty!(resources)
 
