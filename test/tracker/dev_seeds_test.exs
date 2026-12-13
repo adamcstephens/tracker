@@ -9,6 +9,10 @@ defmodule Tracker.DevSeedsTest do
   alias Tracker.Notifications.PackageSubscription
 
   @unseeded_resources [
+    Tracker.Accounts.OAuthAuthorizationCode,
+    Tracker.Accounts.OAuthClient,
+    Tracker.Accounts.OAuthConsent,
+    Tracker.Accounts.OAuthRefreshToken,
     Tracker.Ingestion.IngestionRun,
     Tracker.Ingestion.Pipeline,
     Tracker.Nixpkgs.ReconstructionJob,
@@ -25,6 +29,16 @@ defmodule Tracker.DevSeedsTest do
     end)
 
     %{login_path: path}
+  end
+
+  test "initialization ignores derived resources when checking an empty database" do
+    resources =
+      Application.fetch_env!(:tracker, :ash_domains)
+      |> Enum.flat_map(&Ash.Domain.Info.resources/1)
+
+    assert Enum.any?(resources, &(Ash.Resource.Info.data_layer(&1) != AshPostgres.DataLayer))
+    assert {:seeded, :initialized} = DevSeeds.initialize!(fn -> :initialized end)
+    assert Repo.exists?("dev_seed_initializations")
   end
 
   test "initialization commits fixtures and marker without queued fanout", %{login_path: path} do
@@ -160,6 +174,7 @@ defmodule Tracker.DevSeedsTest do
   defp snapshot do
     Application.fetch_env!(:tracker, :ash_domains)
     |> Enum.flat_map(&Ash.Domain.Info.resources/1)
+    |> Enum.filter(&(Ash.Resource.Info.data_layer(&1) == AshPostgres.DataLayer))
     |> Enum.map(fn resource ->
       {resource, Enum.sort(Repo.all(resource))}
     end)

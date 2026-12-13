@@ -172,7 +172,8 @@ defmodule Tracker.DevSeed.UpstreamTest do
 
     for resource <-
           Ash.Domain.Info.resources(Tracker.Nixpkgs) --
-            [Tracker.Nixpkgs.ReconstructionJob, Tracker.Nixpkgs.ChangeReconcileSkip] do
+            [Tracker.Nixpkgs.ReconstructionJob, Tracker.Nixpkgs.ChangeReconcileSkip],
+        Ash.Resource.Info.data_layer(resource) == AshPostgres.DataLayer do
       assert Ash.exists?(resource, authorize?: false), "missing #{inspect(resource)}"
     end
 
