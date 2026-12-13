@@ -21,7 +21,11 @@ defmodule Tracker.Accounts.User do
     strategies do
       oauth2 :github do
         client_id Tracker.Secrets
-        redirect_uri Tracker.Secrets
+
+        redirect_uri fn _path, _resource ->
+          Application.get_env(:tracker, :github, []) |> Keyword.fetch(:redirect_uri)
+        end
+
         client_secret Tracker.Secrets
         authorization_params scope: "read:user"
         base_url "https://github.com"

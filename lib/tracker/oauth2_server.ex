@@ -4,8 +4,8 @@ defmodule Tracker.Oauth2Server do
   use AshAuthentication.Oauth2Server,
     otp_app: :tracker,
     user_resource: Tracker.Accounts.User,
-    issuer_url: {Tracker.Secrets, []},
-    resource_url: {Tracker.Secrets, []},
+    issuer_url: &__MODULE__.endpoint_url/2,
+    resource_url: &__MODULE__.endpoint_url/2,
     signing_secret: {Tracker.Secrets, []},
     client_resource: Tracker.Accounts.OAuthClient,
     authorization_code_resource: Tracker.Accounts.OAuthAuthorizationCode,
@@ -15,4 +15,7 @@ defmodule Tracker.Oauth2Server do
     dcr_enabled?: true,
     cimd_enabled?: false,
     sign_in_path: "/sign-in"
+
+  def endpoint_url([:issuer_url], _server), do: TrackerWeb.Endpoint.url()
+  def endpoint_url([:resource_url], _server), do: TrackerWeb.Endpoint.url() <> "/mcp"
 end

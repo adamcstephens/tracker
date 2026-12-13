@@ -3,14 +3,6 @@ defmodule Tracker.Secrets do
 
   use AshAuthentication.Secret
 
-  def secret_for([:issuer_url], Tracker.Oauth2Server, _opts, _context) do
-    {:ok, TrackerWeb.Endpoint.url()}
-  end
-
-  def secret_for([:resource_url], Tracker.Oauth2Server, _opts, _context) do
-    {:ok, TrackerWeb.Endpoint.url() <> "/mcp"}
-  end
-
   def secret_for([:signing_secret], Tracker.Oauth2Server, _opts, _context) do
     with {:ok, secret} <- Application.fetch_env(:tracker, :token_signing_secret) do
       {:ok, :crypto.mac(:hmac, :sha256, secret, "tracker:oauth2:signing:v1")}
@@ -44,15 +36,6 @@ defmodule Tracker.Secrets do
         _context
       ) do
     get_github_config(:client_secret)
-  end
-
-  def secret_for(
-        [:authentication, :strategies, :github, :redirect_uri],
-        Tracker.Accounts.User,
-        _,
-        _context
-      ) do
-    get_github_config(:redirect_uri)
   end
 
   defp get_github_config(key) do

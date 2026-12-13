@@ -40,6 +40,29 @@ defmodule TrackerWeb.GitHubAuthTest do
              "/auth/user/github"
   end
 
+  test "GitHub authorization uses the runtime redirect URI", %{conn: conn} do
+    Application.put_env(:tracker, :github_enabled, true)
+    previous = Application.fetch_env(:tracker, :github)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, config} -> Application.put_env(:tracker, :github, config)
+        :error -> Application.delete_env(:tracker, :github)
+      end
+    end)
+
+    callback = "https://tracker.example/auth/user/github/callback"
+
+    Application.put_env(:tracker, :github,
+      client_id: "tracker",
+      client_secret: "test",
+      redirect_uri: callback
+    )
+
+    url = conn |> get("/auth/user/github") |> redirected_to()
+    assert URI.decode_query(URI.parse(url).query)["redirect_uri"] == callback
+  end
+
   test "disabled GitHub uses the local avatar fallback" do
     user = %Tracker.Accounts.User{github_id: 123, github_username: "devuser"}
     html = render_component(&TrackerWeb.Layouts.user_avatar/1, user: user)
