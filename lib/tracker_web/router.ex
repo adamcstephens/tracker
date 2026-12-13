@@ -2,6 +2,7 @@ defmodule TrackerWeb.Router do
   use TrackerWeb, :router
 
   use AshAuthentication.Phoenix.Router
+  use AshAuthentication.Phoenix.Oauth2Server.Router
 
   import Phoenix.LiveDashboard.Router
   import Oban.Web.Router
@@ -54,9 +55,17 @@ defmodule TrackerWeb.Router do
     plug :set_actor, :user
   end
 
-  pipeline :mcp do
-    plug TrackerWeb.Plug.BearerAuth, purpose: "api"
+  pipeline :oauth_protocol do
+    plug :accepts, ["json"]
+  end
+
+  pipeline :oauth_consent do
+    plug TrackerWeb.Plug.RequireRole, role: :mcp, format: :browser
     plug :set_actor, :user
+  end
+
+  pipeline :mcp do
+    plug TrackerWeb.Plug.McpAuth
   end
 
   pipeline :api_reconstruction_worker do
@@ -64,6 +73,18 @@ defmodule TrackerWeb.Router do
     plug TrackerWeb.Plug.BearerAuth, purpose: "api"
     plug TrackerWeb.Plug.RequireRole, role: :reconstruction_worker
     plug :set_actor, :user
+  end
+
+  scope "/" do
+    pipe_through [:browser, :oauth_consent]
+
+    oauth2_server_consent_routes(oauth2_server: Tracker.Oauth2Server)
+  end
+
+  scope "/" do
+    pipe_through :oauth_protocol
+
+    oauth2_server_protocol_routes(oauth2_server: Tracker.Oauth2Server)
   end
 
   scope "/", TrackerWeb do

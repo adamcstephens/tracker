@@ -7,6 +7,10 @@ defmodule Tracker.Accounts do
 
   resources do
     resource Tracker.Accounts.ApiToken
+    resource Tracker.Accounts.OAuthClient
+    resource Tracker.Accounts.OAuthAuthorizationCode
+    resource Tracker.Accounts.OAuthRefreshToken
+    resource Tracker.Accounts.OAuthConsent
     resource Tracker.Accounts.Token
     resource Tracker.Accounts.User
     resource Tracker.Accounts.UserIdentity

@@ -32,7 +32,8 @@ defmodule Tracker.Application do
       # {Tracker.Worker, arg},
       # Start to serve requests, typically the last entry
       TrackerWeb.Endpoint,
-      {AshAuthentication.Supervisor, [otp_app: :tracker]}
+      {AshAuthentication.Supervisor, [otp_app: :tracker]},
+      {AshAuthentication.Oauth2Server.Supervisor, otp_app: :tracker}
     ]
 
     children = children ++ discord_children()

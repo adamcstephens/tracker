@@ -188,6 +188,26 @@ defmodule Tracker.Accounts.UserTest do
     end
   end
 
+  describe "set_mcp_access" do
+    test "an admin can grant and remove MCP without changing other roles" do
+      admin = register_via_github!() |> with_roles!([:admin])
+      user = register_via_github!()
+
+      refute User.has_role?(admin, :mcp)
+      enabled = User.set_mcp_access!(user, true, actor: admin)
+      assert Enum.sort(enabled.roles) == [:mcp, :user]
+      assert User.set_mcp_access!(enabled, false, actor: admin).roles == [:user]
+    end
+
+    test "users cannot grant themselves access" do
+      user = register_via_github!()
+
+      assert_raise Ash.Error.Forbidden, fn ->
+        User.set_mcp_access!(user, true, actor: user)
+      end
+    end
+  end
+
   describe "grant_admin" do
     test "admin can elevate another user to admin, preserving existing roles" do
       admin = register_via_github!() |> with_roles!([:admin])

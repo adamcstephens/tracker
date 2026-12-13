@@ -1,5 +1,6 @@
 defmodule Tracker.Accounts.User.Role do
-  use Ash.Type.Enum, values: [:user, :admin, :maintainer, :committer, :reconstruction_worker]
+  use Ash.Type.Enum,
+    values: [:user, :admin, :maintainer, :committer, :reconstruction_worker, :mcp]
 end
 
 defmodule Tracker.Accounts.User do
@@ -54,6 +55,7 @@ defmodule Tracker.Accounts.User do
     define :register_with_github
     define :create_service_account, args: [:name, :roles]
     define :grant_admin
+    define :set_mcp_access, args: [:enabled]
     define :get_by_github_username, args: [:github_username]
     define :set_live_ui
     define :set_time_zone
@@ -119,6 +121,19 @@ defmodule Tracker.Accounts.User do
       change fn changeset, _context ->
         roles = Ash.Changeset.get_attribute(changeset, :roles) || []
         Ash.Changeset.change_attribute(changeset, :roles, [:admin | roles])
+      end
+    end
+
+    update :set_mcp_access do
+      require_atomic? false
+      accept []
+      argument :enabled, :boolean, allow_nil?: false
+
+      change fn changeset, _context ->
+        roles = Ash.Changeset.get_attribute(changeset, :roles)
+        enabled = Ash.Changeset.get_argument(changeset, :enabled)
+        roles = if enabled, do: [:mcp | roles], else: List.delete(roles, :mcp)
+        Ash.Changeset.change_attribute(changeset, :roles, roles)
       end
     end
 
@@ -205,7 +220,7 @@ defmodule Tracker.Accounts.User do
       authorize_if {Tracker.Accounts.Checks.ActorHasRole, role: :admin}
     end
 
-    bypass action(:grant_admin) do
+    bypass action([:grant_admin, :set_mcp_access]) do
       authorize_if {Tracker.Accounts.Checks.ActorHasRole, role: :admin}
     end
 

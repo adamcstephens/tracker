@@ -5,8 +5,132 @@ defmodule TrackerWeb.McpTest do
   import Tracker.Fixtures
   alias Tracker.Ingestion.{IngestionRun, Pipeline}
 
+  test "removing MCP access rejects previously issued API and OAuth credentials" do
+    admin = service_account([:user, :admin])
+    user = service_account([:user, :mcp])
+    %{token: api_token} = ApiToken.issue!(user.id, %{}, actor: user)
+    tokens = [api_token, oauth_token(user)]
+
+    for token <- tokens do
+      assert rpc(token, "tools/list", %{}).status == 200
+    end
+
+    User.set_mcp_access!(user, false, actor: admin)
+
+    for token <- tokens do
+      assert json_response(rpc(token, "tools/list", %{}), 403) == %{"error" => "forbidden"}
+    end
+  end
+
+  test "OAuth credentials cannot authenticate to the worker API even with the worker role" do
+    user = service_account([:user, :mcp, :reconstruction_worker])
+    token = oauth_token(user)
+    assert rpc(token, "tools/list", %{}).status == 200
+
+    conn =
+      build_conn()
+      |> put_req_header("authorization", "Bearer " <> token)
+      |> put_req_header("content-type", "application/vnd.api+json")
+      |> post("/api/worker/json/reconstruction_jobs/claim")
+
+    assert json_response(conn, 401) == %{"error" => "invalid_token"}
+  end
+
+  test "both bearer paths require an explicit MCP role even for admins" do
+    for roles <- [[:user], [:user, :admin]] do
+      user = service_account(roles)
+      %{token: api_token} = ApiToken.issue!(user.id, %{}, actor: user)
+
+      for token <- [api_token, oauth_token(user)] do
+        conn = rpc(token, "tools/list", %{})
+        assert json_response(conn, 403) == %{"error" => "forbidden"}
+      end
+    end
+  end
+
+  test "OAuth bearer preserves the user actor and exposes only permitted tools" do
+    for roles <- [[:user, :mcp], [:user, :mcp, :admin]] do
+      user = service_account(roles)
+      token = oauth_token(user)
+      conn = rpc(token, "tools/list", %{})
+      tools = json_response(conn, 200)["result"]["tools"]
+
+      assert Ash.PlugHelpers.get_actor(conn).id == user.id
+      assert conn.assigns.current_user.id == user.id
+      assert Enum.any?(tools, &(&1["name"] == "list_ingestion_runs")) == :admin in roles
+      assert call_tool(token, "list_channel_heads", %{})["results"] == []
+    end
+  end
+
+  test "OAuth bearer requires the exact MCP read scope" do
+    user = service_account([:user, :mcp])
+
+    for scope <- ["", "mcp:read:other"] do
+      conn = rpc(oauth_token(user, scope: scope), "tools/list", %{})
+      assert conn.status == 403
+      assert [challenge] = get_resp_header(conn, "www-authenticate")
+      assert challenge =~ ~s(error="insufficient_scope")
+      assert challenge =~ ~s(scope="mcp:read")
+    end
+  end
+
+  test "rejects expired, wrong-audience and invalid OAuth tokens with discovery" do
+    user = service_account([:user, :mcp])
+
+    for token <- [
+          oauth_token(user, ttl: -3600),
+          oauth_token(user, audience: TrackerWeb.Endpoint.url() <> "/other"),
+          "invalid"
+        ] do
+      conn = rpc(token, "tools/list", %{})
+      assert conn.status == 401
+      assert_discovery_challenge(conn)
+    end
+  end
+
+  test "rejects session tokens instead of treating them as OAuth credentials" do
+    user = service_account([:user, :mcp])
+    assert {:ok, token, _claims} = AshAuthentication.Jwt.token_for_user(user)
+    assert rpc(token, "tools/list", %{}).status == 401
+    assert rpc("trk_" <> token, "tools/list", %{}).status == 401
+  end
+
+  test "rejects duplicate authorization headers" do
+    user = service_account([:user, :mcp])
+    token = oauth_token(user)
+    conn = build_conn()
+
+    conn = %{
+      conn
+      | req_headers: [{"authorization", "Bearer " <> token}, {"authorization", "Bearer invalid"}]
+    }
+
+    conn = TrackerWeb.Plug.McpAuth.call(conn, TrackerWeb.Plug.McpAuth.init([]))
+    assert conn.status == 401
+    assert conn.halted
+    assert_discovery_challenge(conn)
+  end
+
+  defp oauth_token(user, opts \\ []) do
+    opts = Keyword.merge([sub: user.id, client_id: Ash.UUID.generate(), scope: "mcp:read"], opts)
+
+    assert {:ok, token, _claims} =
+             AshAuthentication.Oauth2Server.Jwt.mint(Tracker.Oauth2Server, opts)
+
+    token
+  end
+
+  defp assert_discovery_challenge(conn) do
+    assert [challenge] = get_resp_header(conn, "www-authenticate")
+
+    assert challenge =~
+             ~s(resource_metadata="#{TrackerWeb.Endpoint.url()}/.well-known/oauth-protected-resource/mcp")
+
+    assert challenge =~ ~s(scope="mcp:read")
+  end
+
   test "authenticated user initializes, discovers and calls channel tools" do
-    user = service_account([:user])
+    user = service_account([:user, :mcp])
     %{token: token} = ApiToken.issue!(user.id, %{}, actor: user)
 
     initialize =
@@ -44,7 +168,7 @@ defmodule TrackerWeb.McpTest do
   end
 
   test "normal user cannot call the hidden ingestion tool directly" do
-    user = service_account([:user])
+    user = service_account([:user, :mcp])
     %{token: token} = ApiToken.issue!(user.id, %{}, actor: user)
     ingestion_run_with_private_pipeline!()
 
@@ -63,7 +187,7 @@ defmodule TrackerWeb.McpTest do
   end
 
   test "admin discovers and calls the ingestion tool" do
-    admin = service_account([:user, :admin])
+    admin = service_account([:user, :mcp, :admin])
     %{token: token} = ApiToken.issue!(admin.id, %{}, actor: admin)
     tools = json_response(rpc(token, "tools/list", %{}), 200)["result"]["tools"]
 
@@ -106,28 +230,32 @@ defmodule TrackerWeb.McpTest do
   test "rejects invalid and revoked API tokens" do
     assert rpc("invalid", "tools/list", %{}).status == 401
 
-    user = service_account([:user])
+    user = service_account([:user, :mcp])
     %{token: token, jti: jti} = ApiToken.issue!(user.id, %{}, actor: user)
     assert {:ok, _} = ApiToken.revoke(jti, actor: user)
 
-    assert json_response(rpc(token, "tools/list", %{}), 401) == %{"error" => "revoked"}
+    conn = rpc(token, "tools/list", %{})
+    assert json_response(conn, 401) == %{"error" => "revoked"}
+    assert_discovery_challenge(conn)
   end
 
   test "rejects anonymous MCP requests" do
     conn = rpc(nil, "tools/list", %{})
 
-    assert json_response(conn, 401) == %{"error" => "missing_bearer_token"}
+    assert conn.status == 401
+    assert_discovery_challenge(conn)
   end
 
   test "rejects anonymous calls to package investigation tools" do
     for name <- ["get_package_history", "list_package_changes", "get_change_details"] do
       conn = rpc(nil, "tools/call", %{name: name, arguments: %{}})
-      assert json_response(conn, 401) == %{"error" => "missing_bearer_token"}
+      assert conn.status == 401
+      assert_discovery_challenge(conn)
     end
   end
 
   test "package history exposes channel revision endpoints and both detail modes" do
-    user = service_account([:user])
+    user = service_account([:user, :mcp])
     %{token: token} = ApiToken.issue!(user.id, %{}, actor: user)
     package = package!("omp")
     channel = channel!()
@@ -176,7 +304,7 @@ defmodule TrackerWeb.McpTest do
   end
 
   test "change tools expose channel associations and bounded backport evidence" do
-    user = service_account([:user])
+    user = service_account([:user, :mcp])
     %{token: token} = ApiToken.issue!(user.id, %{}, actor: user)
     package = package!()
     other_package = package!()

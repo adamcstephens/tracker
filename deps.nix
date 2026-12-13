@@ -309,6 +309,33 @@ let
         in
         drv;
 
+      ash_authentication_oauth2_server =
+        let
+          version = "0.5.0";
+          drv = buildMix {
+            inherit version;
+            name = "ash_authentication_oauth2_server";
+
+            src = fetchHex {
+              inherit version;
+              pkg = "ash_authentication_oauth2_server";
+              sha256 = "379d2d1b138052ff1592741eb00dc8c9562c5e420bda1ba04bb98021fea13917";
+            };
+
+            beamDeps = [
+              ash
+              ash_authentication
+              igniter
+              jason
+              joken
+              phoenix
+              plug
+              req
+            ];
+          };
+        in
+        drv;
+
       ash_authentication_phoenix =
         let
           version = "3.0.0-rc.12";
