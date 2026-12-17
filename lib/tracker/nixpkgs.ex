@@ -31,6 +31,17 @@ defmodule Tracker.Nixpkgs do
       load change_branches: [:channel_revision]
     end
 
+    tool :list_recent_changes, Tracker.Nixpkgs.Change, :list_recent_changes do
+      action_parameters([:limit, :offset])
+      select [:number, :title]
+      load [:recorded_file_count, :recorded_package_count]
+    end
+
+    tool :list_packages_by_position, Tracker.Nixpkgs.Package, :list_packages_by_position do
+      action_parameters([:limit, :offset])
+      select [:attribute]
+    end
+
     tool :get_change_details, Tracker.Nixpkgs.Change, :get_change_details do
       action_parameters([])
 
@@ -40,7 +51,7 @@ defmodule Tracker.Nixpkgs do
         :recorded_branch_count,
         :source_backport_count,
         :target_backport_count,
-        change_packages: [:package],
+        change_packages: [:package, :position],
         change_files: [:file],
         change_branches: [:channel_revision],
         source_backport_links: [:backport],

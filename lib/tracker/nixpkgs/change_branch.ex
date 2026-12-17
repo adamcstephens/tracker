@@ -19,10 +19,23 @@ defmodule Tracker.Nixpkgs.ChangeBranch do
   code_interface do
     define :read
     define :create
+    define :for_change_and_channel, args: [:change_id, :channel], not_found_error?: false
   end
 
   actions do
     defaults [:read]
+
+    read :for_change_and_channel do
+      get? true
+      argument :change_id, :integer, allow_nil?: false
+      argument :channel, :string, allow_nil?: false
+      filter expr(change_id == ^arg(:change_id) and branch_name == ^arg(:channel))
+
+      prepare fn query, _context ->
+        revision = Ash.Query.select(Tracker.Nixpkgs.ChannelRevision, [:channel_id, :released_at])
+        Ash.Query.load(query, channel_revision: revision)
+      end
+    end
 
     create :create do
       primary? true

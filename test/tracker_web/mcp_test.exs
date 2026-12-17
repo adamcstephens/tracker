@@ -149,7 +149,9 @@ defmodule TrackerWeb.McpTest do
              "get_package_history",
              "list_channel_heads",
              "list_channel_revisions",
-             "list_package_changes"
+             "list_package_changes",
+             "list_packages_by_position",
+             "list_recent_changes"
            ]
 
     channel = channel!()
@@ -197,7 +199,9 @@ defmodule TrackerWeb.McpTest do
              "list_channel_heads",
              "list_channel_revisions",
              "list_ingestion_runs",
-             "list_package_changes"
+             "list_package_changes",
+             "list_packages_by_position",
+             "list_recent_changes"
            ]
 
     run = ingestion_run_with_private_pipeline!()
@@ -247,7 +251,13 @@ defmodule TrackerWeb.McpTest do
   end
 
   test "rejects anonymous calls to package investigation tools" do
-    for name <- ["get_package_history", "list_package_changes", "get_change_details"] do
+    for name <- [
+          "get_package_history",
+          "list_package_changes",
+          "get_change_details",
+          "list_recent_changes",
+          "list_packages_by_position"
+        ] do
       conn = rpc(nil, "tools/call", %{name: name, arguments: %{}})
       assert conn.status == 401
       assert_discovery_challenge(conn)
@@ -311,6 +321,14 @@ defmodule TrackerWeb.McpTest do
     channel = channel!()
     other_channel = channel!()
     revision = channel_revision!(channel)
+
+    revision =
+      Tracker.Nixpkgs.ChannelRevision.record_summaries!(revision, %{
+        package_summary: %Tracker.Nixpkgs.RevisionSummary{
+          counts: %Tracker.Nixpkgs.RevisionComparison.Counts{added: 1, removed: 0, changed: 0}
+        }
+      })
+
     change = change!(nil, %{merge_commit_sha: "source-sha", processing_status: :processed})
     excluded = change!()
     backport = change!()
@@ -320,6 +338,9 @@ defmodule TrackerWeb.McpTest do
     end
 
     change_branch!(change, channel.name, revision)
+    apply_package_revision!(revision, [{package, %{version: "1", position: "pkgs/old.nix:5"}}])
+    later = channel_revision!(channel, %{released_at: DateTime.add(revision.released_at, 60)})
+    apply_package_revision!(later, [{package, %{version: "2", position: "pkgs/new.nix:6"}}])
     change_branch!(excluded, other_channel.name, channel_revision!(other_channel))
 
     Tracker.Nixpkgs.BackportLink.create!(%{
@@ -339,8 +360,12 @@ defmodule TrackerWeb.McpTest do
     assert [%{"number" => number, "merge_commit_sha" => "source-sha"} = row] = changes["results"]
     assert number == change.number
     assert row["processing_status"] == "processed"
-    assert [%{"channel_revision" => %{"revision" => sha}}] = row["change_branches"]
+
+    assert [%{"channel_revision" => %{"revision" => sha} = linked_revision}] =
+             row["change_branches"]
+
     assert sha == revision.revision
+    refute Map.has_key?(linked_revision, "package_summary")
 
     [details] =
       call_tool(token, "get_change_details", %{
@@ -359,12 +384,135 @@ defmodule TrackerWeb.McpTest do
 
     [next] =
       call_tool(token, "get_change_details", %{
-        input: %{number: change.number, association_limit: 1, association_offset: 1}
+        input: %{
+          number: change.number,
+          channel: channel.name,
+          association_limit: 1,
+          association_offset: 1
+        }
       })
 
     assert [%{"package" => %{"attribute" => next_attribute}}] = next["change_packages"]
     assert next_attribute != attribute
+    assert [next_package] = next["change_packages"]
+    expected_position = if next_attribute == package.attribute, do: "pkgs/old.nix:5"
+    assert next_package["position"] == expected_position
+
+    [positioned] =
+      call_tool(token, "get_change_details", %{
+        input: %{number: change.number, channel: channel.name}
+      })
+
+    assert %{"position" => "pkgs/old.nix:5"} =
+             Enum.find(
+               positioned["change_packages"],
+               &(&1["package"]["attribute"] == package.attribute)
+             )
+
+    missing =
+      Enum.find(
+        positioned["change_packages"],
+        &(&1["package"]["attribute"] == other_package.attribute)
+      )
+
+    assert missing["position"] == nil
+
+    [unlinked] =
+      call_tool(token, "get_change_details", %{
+        input: %{number: change.number, channel: other_channel.name, association_offset: 1}
+      })
+
+    assert [unlinked_package] = unlinked["change_packages"]
+    assert unlinked_package["position"] == nil
+
+    assert [] = call_tool(token, "get_change_details", %{input: %{number: 0}})
+
     assert next["source_backport_links"] == []
+  end
+
+  test "recent changes filter by creation window, base and state and return recorded counts" do
+    user = service_account([:user, :mcp])
+    %{token: token} = ApiToken.issue!(user.id, %{}, actor: user)
+
+    attrs = %{base_ref: "master", state: :open, gh_created_at: ~U[2026-01-01 00:00:00Z]}
+    first = change!(nil, attrs)
+    second = change!(nil, attrs)
+    change!(nil, %{attrs | base_ref: "staging"})
+    change!(nil, %{attrs | state: :closed})
+    change!(nil, %{attrs | gh_created_at: ~U[2026-01-02 00:00:00Z]})
+
+    Tracker.Nixpkgs.ChangePackage.load!(%{
+      change_id: second.id,
+      package_id: package!().id,
+      type: :changed
+    })
+
+    page =
+      call_tool(token, "list_recent_changes", %{
+        input: %{
+          base_ref: "master",
+          state: "open",
+          from: "2026-01-01T00:00:00Z",
+          to: "2026-01-02T00:00:00Z"
+        }
+      })
+
+    assert [latest, oldest] = page["results"]
+
+    assert latest == %{
+             "number" => second.number,
+             "title" => second.title,
+             "recorded_file_count" => 0,
+             "recorded_package_count" => 1
+           }
+
+    assert oldest["number"] == first.number
+  end
+
+  test "position lookup is channel-scoped, current, literal and countable" do
+    user = service_account([:user, :mcp])
+    %{token: token} = ApiToken.issue!(user.id, %{}, actor: user)
+    channel = channel!()
+    other = channel!()
+    alpha = package!("alpha")
+    beta = package!("beta")
+    excluded = package!("excluded")
+
+    first = channel_revision!(channel)
+
+    apply_package_revision!(first, [
+      {alpha, %{version: "1", position: "pkgs/a_b/shared.nix:4"}},
+      {beta, %{version: "1", position: "pkgs/a_b/shared.nix:19"}},
+      {excluded, %{version: "1", position: "pkgs/a_b/shared.nix:4"}}
+    ])
+
+    later = channel_revision!(channel, %{released_at: DateTime.add(first.released_at, 60)})
+
+    apply_package_revision!(later, [
+      {excluded, %{version: "2", position: "pkgs/axb/shared.nix:4"}}
+    ])
+
+    apply_package_revision!(channel_revision!(other), [
+      {excluded, %{version: "1", position: "pkgs/a_b/shared.nix:4"}}
+    ])
+
+    exact =
+      call_tool(token, "list_packages_by_position", %{
+        input: %{channel: channel.name, path: "pkgs/a_b/shared.nix"}
+      })
+
+    assert exact["count"] == 2
+    assert Enum.map(exact["results"], & &1["attribute"]) == ["alpha", "beta"]
+
+    prefix =
+      call_tool(token, "list_packages_by_position", %{
+        input: %{channel: channel.name, path: "pkgs/a_b/", match: "prefix"},
+        limit: 1,
+        offset: 1
+      })
+
+    assert prefix["count"] == 2
+    assert [%{"attribute" => "beta"}] = prefix["results"]
   end
 
   defp ingestion_run_with_private_pipeline! do

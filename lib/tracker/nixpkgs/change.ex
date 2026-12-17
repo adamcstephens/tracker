@@ -17,6 +17,10 @@ defmodule Tracker.Nixpkgs.Change do
 
   alias Tracker.Nixpkgs.Preparations.TrigramSearch
 
+  defp revision_reference do
+    Ash.Query.select(Tracker.Nixpkgs.ChannelRevision, [:revision, :released_at])
+  end
+
   postgres do
     table "changes"
     repo Tracker.Repo
@@ -34,6 +38,7 @@ defmodule Tracker.Nixpkgs.Change do
     define :get_by_node_id, action: :read, get_by: [:node_id]
     define :by_package, args: [:package_id, {:optional, :channel_name}, {:optional, :at}]
     define :list_package_changes, args: [:package, :channel]
+    define :list_recent_changes, args: [:from, :to]
     define :get_change_details, args: [:number], not_found_error?: false
     define :by_files, args: [:file_ids, {:optional, :limit}]
     define :by_maintainer_github_id, args: [:github_id, {:optional, :channel_name}]
@@ -100,17 +105,42 @@ defmodule Tracker.Nixpkgs.Change do
             branches =
               Tracker.Nixpkgs.ChangeBranch
               |> Ash.Query.filter(branch_name == ^channel)
-              |> Ash.Query.load(:channel_revision)
+              |> Ash.Query.load(channel_revision: revision_reference())
 
             Ash.Query.load(query, change_branches: branches)
         end
       end
     end
 
+    read :list_recent_changes do
+      description "Recorded PRs created in a half-open UTC window, newest first."
+      argument :from, :utc_datetime, allow_nil?: false
+      argument :to, :utc_datetime, allow_nil?: false
+      argument :base_ref, :string
+      argument :state, :atom, constraints: [one_of: [:draft, :open, :closed, :merged]]
+
+      pagination do
+        offset? true
+        default_limit 20
+        max_page_size 100
+      end
+
+      filter expr(
+               gh_created_at >= ^arg(:from) and gh_created_at < ^arg(:to) and
+                 (is_nil(^arg(:base_ref)) or base_ref == ^arg(:base_ref)) and
+                 (is_nil(^arg(:state)) or state == ^arg(:state))
+             )
+
+      prepare build(sort: [gh_created_at: :desc, number: :desc])
+    end
+
     read :get_change_details do
       description "Stored PR details with paged associations and full recorded association counts."
       get? true
       argument :number, :integer, allow_nil?: false
+
+      argument :channel, :string,
+        description: "Channel whose linked revision supplies package positions, when recorded."
 
       argument :association_limit, :integer,
         allow_nil?: false,
@@ -123,12 +153,19 @@ defmodule Tracker.Nixpkgs.Change do
       prepare fn query, _context ->
         limit = Ash.Query.get_argument(query, :association_limit)
         offset = Ash.Query.get_argument(query, :association_offset)
+        channel = Ash.Query.get_argument(query, :channel)
+
+        packages =
+          Tracker.Nixpkgs.ChangePackage
+          |> Ash.Query.set_context(%{position_channel: channel})
+          |> Ash.Query.load(:position)
 
         associations =
           [
-            {:change_packages, Tracker.Nixpkgs.ChangePackage, :package},
+            {:change_packages, packages, :package},
             {:change_files, Tracker.Nixpkgs.ChangeFile, :file},
-            {:change_branches, Tracker.Nixpkgs.ChangeBranch, :channel_revision},
+            {:change_branches, Tracker.Nixpkgs.ChangeBranch,
+             [channel_revision: revision_reference()]},
             {:source_backport_links, Tracker.Nixpkgs.BackportLink, :backport},
             {:target_backport_links, Tracker.Nixpkgs.BackportLink, :original}
           ]
@@ -527,7 +564,7 @@ defmodule Tracker.Nixpkgs.Change do
   policies do
     policy always() do
       access_type :strict
-      authorize_unless action([:list_package_changes, :get_change_details])
+      authorize_unless action([:list_package_changes, :get_change_details, :list_recent_changes])
       authorize_if actor_present()
     end
   end

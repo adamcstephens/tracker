@@ -24,6 +24,7 @@ defmodule Tracker.Nixpkgs.Package do
   end
 
   code_interface do
+    define :list_packages_by_position, args: [:channel, :path]
     define :read
     define :list, args: [{:optional, :search}, {:optional, :channel_id}]
     define :get_by_attribute, action: :read, get_by: [:attribute]
@@ -50,6 +51,38 @@ defmodule Tracker.Nixpkgs.Package do
   end
 
   actions do
+    read :list_packages_by_position do
+      description "Current package attributes on a channel matching a position file or literal path prefix."
+      argument :channel, :string, allow_nil?: false
+      argument :path, :string, allow_nil?: false
+
+      argument :match, :atom,
+        default: :exact,
+        allow_nil?: false,
+        constraints: [one_of: [:exact, :prefix]]
+
+      pagination do
+        offset? true
+        countable :by_default
+        default_limit 20
+        max_page_size 100
+      end
+
+      filter expr(
+               exists(
+                 spans,
+                 channel.name == ^arg(:channel) and is_nil(range_upper(valid)) and
+                   if ^arg(:match) == :exact do
+                     at(string_split(position, ":"), 0) == ^arg(:path)
+                   else
+                     string_starts_with(at(string_split(position, ":"), 0), ^arg(:path))
+                   end
+               )
+             )
+
+      prepare build(sort: [attribute: :asc])
+    end
+
     defaults [:read]
 
     read :list do

@@ -157,7 +157,9 @@ defmodule TrackerWeb.Router do
         :list_ingestion_runs,
         :get_package_history,
         :list_package_changes,
-        :get_change_details
+        :get_change_details,
+        :list_recent_changes,
+        :list_packages_by_position
       ]
   end
 

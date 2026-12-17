@@ -1,4 +1,6 @@
 defmodule Tracker.Nixpkgs.ChangePackage do
+  @moduledoc "Recorded links between PRs and affected packages, with historical positions for MCP inspection."
+
   use Ash.Resource, otp_app: :tracker, domain: Tracker.Nixpkgs, data_layer: AshPostgres.DataLayer
 
   postgres do
@@ -66,6 +68,43 @@ defmodule Tracker.Nixpkgs.ChangePackage do
     |> Ash.bulk_destroy!(:destroy, %{}, strategy: :atomic, return_errors?: true)
 
     :ok
+  end
+
+  calculations do
+    calculate :position, :string, __MODULE__.HistoricalPosition, public?: true
+  end
+
+  defmodule HistoricalPosition do
+    @moduledoc "Loads positions for a page of package links belonging to one PR."
+
+    use Ash.Resource.Calculation
+
+    alias Tracker.Nixpkgs.{ChangeBranch, ChangePackage, PackageSpan}
+
+    @impl Ash.Resource.Calculation
+    def load(_query, _opts, _context), do: [:change_id, :package_id]
+
+    @impl Ash.Resource.Calculation
+    def calculate([%ChangePackage{change_id: change_id} | _] = links, _opts, %{
+          source_context: %{position_channel: channel},
+          actor: actor
+        })
+        when is_binary(channel) do
+      with {:ok, %{channel_revision: %{channel_id: channel_id, released_at: at}}} <-
+             ChangeBranch.for_change_and_channel(change_id, channel, actor: actor),
+           {:ok, spans} <-
+             PackageSpan.at_for_packages(channel_id, at, Enum.map(links, & &1.package_id),
+               actor: actor
+             ) do
+        positions = Map.new(spans, &{&1.package_id, &1.position})
+        {:ok, Enum.map(links, &positions[&1.package_id])}
+      else
+        {:ok, _missing_revision} -> calculate(links, [], %{})
+        {:error, error} -> {:error, error}
+      end
+    end
+
+    def calculate(links, _opts, _context), do: {:ok, Enum.map(links, fn _ -> nil end)}
   end
 
   identities do
