@@ -5,13 +5,15 @@ defmodule Tracker.Nixpkgs.RevisionComparison do
   `packages/3` compares version and presence; `options/3` compares presence and
   description, type, default, example and read-only metadata. Search and change
   filters apply before pagination, while counts always describe the whole pair.
-  Only endpoint payloads for the selected page are loaded into Elixir. A nil
-  starting revision means there is no previous revision to compare.
+  Paginated comparisons load only endpoint payloads for the selected page.
+  Same-channel package previews classify changed span endpoints in bulk.
+  A nil starting revision means there is no previous revision to compare.
   """
 
   alias Tracker.Nixpkgs.{ChannelRevision, Option, OptionHistory, OptionSpan, Package, PackageSpan}
 
   @page_size 15
+  @preview_size 3
   @metadata_fields [:description, :type, :default, :example, :read_only]
 
   defmodule Counts do
@@ -61,6 +63,15 @@ defmodule Tracker.Nixpkgs.RevisionComparison do
   def packages(nil, %ChannelRevision{}, _opts), do: %Page{}
 
   def packages(%ChannelRevision{} = from_revision, %ChannelRevision{} = to_revision, opts) do
+    if Keyword.get(opts, :preview, false) and from_revision.channel_id == to_revision.channel_id and
+         not DateTime.after?(from_revision.released_at, to_revision.released_at) do
+      package_preview(from_revision, to_revision)
+    else
+      package_page(from_revision, to_revision, opts)
+    end
+  end
+
+  defp package_page(%ChannelRevision{} = from_revision, %ChannelRevision{} = to_revision, opts) do
     page = comparison_page(Package, from_revision, to_revision, opts)
     ids = Enum.map(page.results, & &1.id)
     old = package_endpoints(from_revision, ids)
@@ -107,6 +118,56 @@ defmodule Tracker.Nixpkgs.RevisionComparison do
     %{page | results: rows}
   end
 
+  defp package_preview(%ChannelRevision{} = from, %ChannelRevision{} = to) do
+    # A span present at both endpoints has no boundary inside the window and cannot differ.
+    old =
+      PackageSpan.comparison_closed!(from.channel_id, from.released_at, to.released_at)
+      |> Map.new(&{&1.package_id, &1.version})
+
+    new =
+      PackageSpan.comparison_opened!(from.channel_id, from.released_at, to.released_at)
+      |> Map.new(&{&1.package_id, &1.version})
+
+    {changed, removed} =
+      Enum.reduce(old, {[], []}, fn {id, version}, {changed, removed} ->
+        case Map.fetch(new, id) do
+          {:ok, ^version} -> {changed, removed}
+          {:ok, _new_version} -> {[id | changed], removed}
+          :error -> {changed, [id | removed]}
+        end
+      end)
+
+    added = for {id, _version} <- new, not Map.has_key?(old, id), do: id
+
+    counts = %Counts{changed: length(changed), added: length(added), removed: length(removed)}
+
+    groups =
+      for {type, ids} <- [changed: changed, added: added, removed: removed] do
+        package_preview_group(ids, type, old, new)
+      end
+
+    %Page{
+      results: balanced_preview(groups, :attribute),
+      counts: counts,
+      count: counts.added + counts.removed + counts.changed
+    }
+  end
+
+  defp package_preview_group([], _type, _old, _new), do: []
+
+  defp package_preview_group(ids, type, old, new) do
+    ids
+    |> Package.by_ids!(query: [sort: :attribute, limit: @preview_size])
+    |> Enum.map(fn package ->
+      %PackageRow{
+        attribute: package.attribute,
+        old_version: Map.get(old, package.id),
+        new_version: Map.get(new, package.id),
+        type: type
+      }
+    end)
+  end
+
   defp comparison_page(resource, %ChannelRevision{} = from, %ChannelRevision{} = to, opts) do
     candidates = candidate_ids(resource, from, to)
 
@@ -150,25 +211,29 @@ defmodule Tracker.Nixpkgs.RevisionComparison do
   end
 
   defp preview_page(resource, from, to, candidates) do
-    changed = read_page(resource, from, to, candidates, "", "changed", 1, 3)
-    added = read_page(resource, from, to, candidates, "", "added", 1, 3)
-    removed = read_page(resource, from, to, candidates, "", "removed", 1, 3)
+    changed = read_page(resource, from, to, candidates, "", "changed", 1, @preview_size)
+    added = read_page(resource, from, to, candidates, "", "added", 1, @preview_size)
+    removed = read_page(resource, from, to, candidates, "", "removed", 1, @preview_size)
     counts = %Counts{changed: changed.count, added: added.count, removed: removed.count}
     groups = [changed.results, added.results, removed.results]
-    preferred = Enum.flat_map(groups, &Enum.take(&1, 1))
     key = if resource == Package, do: :attribute, else: :name
 
-    remaining =
-      groups
-      |> List.flatten()
-      |> Enum.reject(fn row -> Enum.any?(preferred, &(&1.id == row.id)) end)
-      |> Enum.sort_by(&Map.fetch!(&1, key))
-
     %Page{
-      results: preferred ++ Enum.take(remaining, 3 - length(preferred)),
+      results: balanced_preview(groups, key),
       counts: counts,
       count: counts.added + counts.removed + counts.changed
     }
+  end
+
+  defp balanced_preview(groups, key) do
+    preferred = Enum.flat_map(groups, &Enum.take(&1, 1))
+
+    remaining =
+      groups
+      |> Enum.flat_map(&Enum.drop(&1, 1))
+      |> Enum.sort_by(&Map.fetch!(&1, key))
+
+    preferred ++ Enum.take(remaining, @preview_size - length(preferred))
   end
 
   # Bound the sorted LIMIT query explicitly so PostgreSQL cannot choose a scan

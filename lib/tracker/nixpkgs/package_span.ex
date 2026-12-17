@@ -62,6 +62,8 @@ defmodule Tracker.Nixpkgs.PackageSpan do
     define :open_in_channels, args: [:package_id, :channel_ids], not_found_error?: false
     define :current_for_package_in_channels, args: [:package_id, :channel_ids]
     define :comparison_candidates, args: [:channel_id, :from_at, :to_at]
+    define :comparison_opened, args: [:channel_id, :from_at, :to_at]
+    define :comparison_closed, args: [:channel_id, :from_at, :to_at]
   end
 
   @payload_columns [
@@ -122,6 +124,36 @@ defmodule Tracker.Nixpkgs.PackageSpan do
                      fragment("lower(?)", valid) <= ^arg(:to_at)) or
                     (fragment("upper(?)", valid) > ^arg(:from_at) and
                        fragment("upper(?)", valid) <= ^arg(:to_at)))
+             )
+    end
+
+    read :comparison_opened do
+      description "Spans that opened after the first endpoint and are valid at the second."
+      argument :channel_id, :integer, allow_nil?: false
+      argument :from_at, :utc_datetime, allow_nil?: false
+      argument :to_at, :utc_datetime, allow_nil?: false
+      prepare build(select: [:package_id, :version])
+
+      filter expr(
+               channel_id == ^arg(:channel_id) and
+                 fragment("lower(?)", valid) > ^arg(:from_at) and
+                 fragment("lower(?)", valid) <= ^arg(:to_at) and
+                 fragment("? @> ?::timestamptz", valid, ^arg(:to_at))
+             )
+    end
+
+    read :comparison_closed do
+      description "Spans that were valid at the first endpoint and closed by the second."
+      argument :channel_id, :integer, allow_nil?: false
+      argument :from_at, :utc_datetime, allow_nil?: false
+      argument :to_at, :utc_datetime, allow_nil?: false
+      prepare build(select: [:package_id, :version])
+
+      filter expr(
+               channel_id == ^arg(:channel_id) and
+                 fragment("upper(?)", valid) > ^arg(:from_at) and
+                 fragment("upper(?)", valid) <= ^arg(:to_at) and
+                 fragment("? @> ?::timestamptz", valid, ^arg(:from_at))
              )
     end
 

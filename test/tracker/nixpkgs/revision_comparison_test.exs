@@ -2,7 +2,7 @@ defmodule Tracker.Nixpkgs.RevisionComparisonTest do
   use Tracker.DataCase, async: true
 
   alias Tracker.Fixtures
-  alias Tracker.Nixpkgs.RevisionComparison
+  alias Tracker.Nixpkgs.{Package, RevisionComparison}
   alias Tracker.Nixpkgs.RevisionComparison.{Counts, OptionRow, PackageRow, Page}
 
   defp revisions do
@@ -141,6 +141,61 @@ defmodule Tracker.Nixpkgs.RevisionComparisonTest do
                type: :removed
              }
            ]
+  end
+
+  test "package preview counts endpoint differences without paginated package comparisons" do
+    {from, mid, to} = revisions()
+    added = Enum.map(1..4, &Fixtures.package!("preview.added.#{&1}"))
+    removed = Fixtures.package!("preview.removed")
+    reverted = Fixtures.package!("preview.reverted")
+    transient = Fixtures.package!("preview.transient")
+    metadata = Fixtures.package!("preview.metadata")
+
+    Fixtures.apply_package_revision!(from, [
+      {removed, %{version: nil}},
+      {reverted, "1"},
+      {metadata, %{version: "1", description: "old"}}
+    ])
+
+    Fixtures.apply_package_revision!(mid, [{transient, "1"}])
+    Fixtures.remove_package!(mid, reverted)
+    Fixtures.remove_package!(to, transient)
+    Fixtures.remove_package!(to, removed)
+
+    Fixtures.apply_package_revision!(to, [
+      {reverted, "1"},
+      {metadata, %{version: "1", description: "new"}} | Enum.map(added, &{&1, %{version: nil}})
+    ])
+
+    handler = {__MODULE__, make_ref()}
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:ash, :nixpkgs, :read, :start],
+        &__MODULE__.record_package_comparison/4,
+        self()
+      )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+
+    assert %Page{
+             count: 5,
+             counts: %Counts{added: 4, removed: 1},
+             results: [
+               %PackageRow{attribute: "preview.added.1", type: :added, new_version: nil},
+               %PackageRow{attribute: "preview.removed", type: :removed, old_version: nil},
+               %PackageRow{attribute: "preview.added.2", type: :added, new_version: nil}
+             ]
+           } = RevisionComparison.packages(from, to, preview: true)
+
+    refute_received :paginated_package_comparison
+  end
+
+  def record_package_comparison(_event, _measurements, metadata, parent) do
+    if self() == parent and metadata.resource == Package and metadata.action == :compare_revisions do
+      send(parent, :paginated_package_comparison)
+    end
   end
 
   test "package search and type filtering happen before pagination without altering global counts" do
